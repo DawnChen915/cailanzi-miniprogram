@@ -1,0 +1,25 @@
+const CLOUD_ENV_ID = 'cloud1-4g1qwje8ea388b2f'
+const { authStore } = require('./services/auth-store')
+
+App({
+  onLaunch() {
+    if (!wx.cloud) {
+      console.warn('当前微信基础库不支持云开发，将继续使用本地数据')
+      return
+    }
+
+    wx.cloud.init({
+      env: CLOUD_ENV_ID,
+      traceUser: true,
+    })
+
+    this.globalData.authReady = authStore.init()
+  },
+
+  globalData: {
+    appName: '菜篮子',
+    cloudEnvId: CLOUD_ENV_ID,
+    cloudAvailable: Boolean(wx.cloud),
+    authReady: null,
+  },
+})

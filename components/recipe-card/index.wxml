@@ -1,0 +1,11 @@
+<view class="card {{recipe.selected ? 'selected' : ''}}">
+  <view class="detail-area" bindtap="openDetail" hover-class="detail-hover">
+    <view class="recipe-badge"><text>{{recipe.mark}}</text><text wx:if="{{recipe.selected}}" class="selected-mark">✓</text></view>
+    <view class="copy">
+      <text class="name">{{recipe.name}}</text>
+      <text class="meta">{{recipe.time}} 分钟 · {{recipe.percentage}}% 食材齐全</text>
+      <text class="missing">{{recipe.missingText}}</text>
+    </view>
+  </view>
+  <view class="select-control {{recipe.selected ? 'selected' : ''}}" bindtap="toggleSelected" hover-class="select-hover">{{recipe.selected ? '已选择' : '选择这道菜'}}</view>
+</view>

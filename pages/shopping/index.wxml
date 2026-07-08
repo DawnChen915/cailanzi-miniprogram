@@ -1,0 +1,25 @@
+<view class="screen shopping-screen" style="padding-top: {{headerPaddingTop}}px;">
+  <page-heading title="采购清单" subtitle="按库存差额生成，买完自动入库。" action-label="重新生成" action-variant="text" bind:action="regenerate" />
+
+  <view wx:if="{{groups.length}}" class="surface shopping-groups">
+    <view wx:for="{{groups}}" wx:key="id" class="shopping-group">
+      <view class="group-head"><view class="group-name"><image class="group-icon" src="/assets/icons/categories/{{item.id}}.svg" mode="aspectFit" /><text>{{item.label}}</text></view><text class="group-count">{{item.items.length}} 项</text></view>
+      <view class="group-items">
+        <view wx:for="{{item.items}}" wx:key="id" class="shopping-row {{item.checked ? 'checked' : ''}}" data-id="{{item.id}}" bindtap="toggleShopping" hover-class="row-hover">
+          <view class="check-control">{{item.checked ? '✓' : ''}}</view>
+          <text class="item-name">{{item.name}}</text>
+          <text class="item-value">{{item.amountText}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:else class="empty-state">
+    <image class="empty-image" src="/assets/empty-states/empty-shopping.png" mode="aspectFit" />
+    <text class="empty-title">还没有采购清单</text>
+    <text class="empty-copy">先去菜谱页选几道想吃的菜吧。</text>
+    <view class="secondary-control empty-action" bindtap="goRecipes">去选菜</view>
+  </view>
+
+  <view wx:if="{{groups.length}}" class="primary-control purchase-control" bindtap="completePurchase">{{metrics.purchased ? '已购入 ' + metrics.purchased + ' 项，确认入库' : '勾选已购食材后入库'}}</view>
+</view>

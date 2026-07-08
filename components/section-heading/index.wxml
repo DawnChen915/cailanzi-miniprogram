@@ -1,0 +1,7 @@
+<view class="section-heading">
+  <view class="section-copy">
+    <view wx:if="{{icon}}" class="icon-shell"><image class="heading-icon" src="/assets/icons/{{icon}}.svg" mode="aspectFit" /></view>
+    <view class="labels"><text class="title">{{title}}</text><text wx:if="{{subtitle}}" class="subtitle">{{subtitle}}</text></view>
+  </view>
+  <view wx:if="{{actionLabel}}" class="section-action" bindtap="handleAction" hover-class="section-action-hover">{{actionLabel}}</view>
+</view>

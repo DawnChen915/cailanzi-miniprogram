@@ -1,0 +1,44 @@
+<view class="screen pantry-screen" style="padding-top: {{headerPaddingTop}}px;">
+  <page-heading title="我的库存" subtitle="每一份存货都值得被好好安排。" action-label="添加食材" action-variant="primary" bind:action="openAdd" />
+
+  <scroll-view class="filters" scroll-x enhanced show-scrollbar="{{false}}">
+    <view class="filter-track">
+      <view wx:for="{{categoryFilters}}" wx:key="id" class="filter-item {{pantryFilter === item.id ? 'selected' : ''}}" data-id="{{item.id}}" bindtap="filterPantry" hover-class="filter-hover">{{item.label}}</view>
+    </view>
+  </scroll-view>
+
+  <view class="surface pantry-list">
+    <view wx:for="{{pantry}}" wx:key="id" class="pantry-row">
+      <view class="pantry-summary" data-id="{{item.id}}" bindtap="openEdit" hover-class="row-hover">
+        <view class="food-marker {{item.category}}"><image class="category-icon" src="/assets/icons/categories/{{item.category}}.svg" mode="aspectFit" /></view>
+        <view class="pantry-copy"><text class="pantry-name">{{item.name}}</text><text class="pantry-meta">{{item.locationText}} · {{item.status}} · 点击编辑</text></view>
+      </view>
+      <text class="pantry-value">{{item.quantityText}}</text>
+      <view class="stepper"><view class="step-control" data-id="{{item.id}}" data-delta="-1" bindtap="adjustPantry">−</view><view class="step-control" data-id="{{item.id}}" data-delta="1" bindtap="adjustPantry">＋</view></view>
+    </view>
+    <view wx:if="{{!pantry.length}}" class="empty-state">
+      <image class="empty-image" src="/assets/empty-states/empty-pantry.png" mode="aspectFit" />
+      <text class="empty-title">这个分类还没有食材</text>
+      <text class="empty-copy">添加食材后，会在这里统一管理。</text>
+      <view class="secondary-control empty-action" bindtap="openAdd">添加食材</view>
+    </view>
+  </view>
+</view>
+
+<view wx:if="{{modalOpen}}" class="modal-mask" bindtap="closeModal">
+  <view class="modal" catchtap="noop">
+    <view class="modal-head"><text>{{modalTitle}}</text><view class="close-control" bindtap="closeModal">×</view></view>
+    <scroll-view class="form-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+      <input class="field" placeholder="食材名称" maxlength="20" value="{{form.name}}" data-field="name" bindinput="inputForm" />
+      <view class="form-row"><input class="quantity-field" type="digit" value="{{form.quantity}}" data-field="quantity" bindinput="inputForm" /><picker class="unit-picker" range="{{unitOptions}}" bindchange="pickUnit"><view>{{form.unit}} ›</view></picker></view>
+      <input class="field" type="digit" placeholder="库存预警值（低于此数提醒补货）" value="{{form.threshold}}" data-field="threshold" bindinput="inputForm" />
+      <picker range="{{categoryOptions}}" range-key="label" bindchange="pickCategory"><view class="field picker-field">{{formCategoryLabel}} ›</view></picker>
+      <picker range="{{locationLabels}}" bindchange="pickLocation"><view class="field picker-field">{{formLocationLabel}} ›</view></picker>
+      <view class="date-row">
+        <picker class="date-picker" mode="date" start="{{dateMinimum}}" end="{{dateMaximum}}" value="{{form.expireDate}}" bindchange="pickExpireDate"><view class="field picker-field">{{form.expireDate || '选择到期日期（可选）'}} ›</view></picker>
+        <view wx:if="{{form.expireDate}}" class="clear-date" bindtap="clearExpireDate">清除</view>
+      </view>
+    </scroll-view>
+    <view class="modal-actions"><view wx:if="{{editingPantryId}}" class="danger-control delete-control" bindtap="deletePantry">删除</view><view class="primary-control save-control" bindtap="savePantry">{{editingPantryId ? '保存修改' : '确认入库'}}</view></view>
+  </view>
+</view>

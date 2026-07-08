@@ -1,0 +1,6 @@
+{
+  "navigationStyle": "custom",
+  "usingComponents": {
+    "section-heading": "/components/section-heading/index"
+  }
+}

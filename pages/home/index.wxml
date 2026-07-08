@@ -1,0 +1,44 @@
+<view class="screen home-screen" style="padding-top: {{headerPaddingTop}}px;">
+  <view class="brand-bar">
+    <text class="brand-name">菜篮子</text>
+    <view class="add-control" bindtap="openAdd" hover-class="add-control-hover"><image src="/assets/icons/plus.svg" mode="aspectFit" /></view>
+  </view>
+
+  <view class="intro">
+    <image class="intro-illustration" src="/assets/illustrations/home-kitchen.svg" mode="aspectFit" />
+    <view class="intro-copy">
+      <text class="title">今天，厨房有什么？</text>
+      <text class="subtitle">先看看库存，再决定今晚吃什么。</text>
+    </view>
+  </view>
+
+  <view class="metrics surface">
+    <view class="metric"><text class="metric-value">{{metrics.total}}</text><text class="metric-label">种库存食材</text></view>
+    <view class="metric warning"><text class="metric-value">{{metrics.expiring}}</text><text class="metric-label">种临期食材</text></view>
+    <view class="metric danger"><text class="metric-value">{{metrics.low}}</text><text class="metric-label">种需要补货</text></view>
+    <view class="metric"><text class="metric-value">{{metrics.ready}}</text><text class="metric-label">道可以直接做</text></view>
+  </view>
+
+  <view class="section-block">
+    <section-heading title="库存提醒" subtitle="优先处理临期和不足食材" icon="bell" action-label="管理库存" bind:action="goPantry" />
+    <view class="surface home-list">
+      <view wx:for="{{attention}}" wx:key="id" class="food-row">
+        <view class="food-marker {{item.category}}"><image class="category-icon" src="/assets/icons/categories/{{item.category}}.svg" mode="aspectFit" /></view>
+        <view class="row-copy"><text class="row-name">{{item.name}}</text><text class="row-subtitle">{{item.status}}</text></view>
+        <text class="row-value">{{item.quantityText}}</text>
+      </view>
+      <view wx:if="{{!attention.length}}" class="empty">库存状态很好，今天放心开火。</view>
+    </view>
+  </view>
+
+  <view class="section-block recipes-block">
+    <section-heading title="今晚可以做" subtitle="根据现有库存实时匹配" icon="utensils" action-label="选菜" bind:action="goRecipes" />
+    <view class="surface home-list">
+      <view wx:for="{{suggested}}" wx:key="id" class="recipe-row" bindtap="goRecipes" hover-class="row-hover">
+        <view class="recipe-marker {{item.percentage === 100 ? 'ready' : ''}}"><text>{{item.mark}}</text></view>
+        <view class="row-copy"><text class="row-name">{{item.name}}</text><text class="row-subtitle">{{item.missingText}}</text></view>
+        <text class="recipe-rate {{item.percentage === 100 ? 'ready' : ''}}">{{item.percentage}}%</text>
+      </view>
+    </view>
+  </view>
+</view>

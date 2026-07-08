@@ -1,0 +1,78 @@
+:host {
+  width: 100%;
+  display: block;
+}
+
+.heading {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 22rpx;
+}
+
+.copy {
+  min-width: 0;
+  text-align: left;
+}
+
+.title,
+.subtitle {
+  width: 100%;
+  display: block;
+  text-align: left;
+}
+
+.title {
+  color: #182019;
+  font-size: 43rpx;
+  line-height: 1.22;
+  font-weight: 800;
+  letter-spacing: -1rpx;
+}
+
+.subtitle {
+  margin-top: 13rpx;
+  color: #707972;
+  font-size: 25rpx;
+  line-height: 1.55;
+}
+
+.action {
+  flex: none;
+  margin: 0;
+  text-align: center;
+}
+
+.action.primary {
+  width: 174rpx;
+  min-width: 174rpx;
+  max-width: 174rpx;
+  height: 66rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16rpx;
+  color: #fff;
+  background: #176b35;
+  box-shadow: 0 8rpx 18rpx rgba(23, 107, 53, 0.13);
+  font-size: 23rpx;
+  font-weight: 700;
+}
+
+.action.text {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  padding: 9rpx 0 9rpx 18rpx;
+  color: #176b35;
+  font-size: 24rpx;
+  line-height: 1.2;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.action-hover {
+  opacity: 0.72;
+}

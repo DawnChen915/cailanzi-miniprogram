@@ -1,0 +1,79 @@
+page {
+  min-height: 100%;
+  color: #1d251f;
+  background: #f8faf7;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif;
+}
+
+view,
+text,
+image,
+button,
+input,
+picker,
+scroll-view {
+  box-sizing: border-box;
+}
+
+button {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  line-height: 1;
+  background: transparent;
+}
+
+button::after {
+  border: 0;
+}
+
+.screen {
+  width: 100%;
+  min-height: 100vh;
+  padding-right: 30rpx;
+  padding-bottom: calc(176rpx + env(safe-area-inset-bottom));
+  padding-left: 30rpx;
+  background: #f8faf7;
+}
+
+.surface {
+  width: 100%;
+  overflow: hidden;
+  border: 1rpx solid #e4e9e4;
+  border-radius: 20rpx;
+  background: #fff;
+}
+
+.primary-control,
+.secondary-control,
+.danger-control {
+  min-height: 82rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16rpx;
+  font-size: 27rpx;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.primary-control {
+  color: #fff;
+  background: #176b35;
+  box-shadow: 0 9rpx 22rpx rgba(23, 107, 53, 0.14);
+}
+
+.secondary-control {
+  border: 2rpx solid #176b35;
+  color: #176b35;
+  background: #fff;
+}
+
+.danger-control {
+  border: 1rpx solid #e5b7b0;
+  color: #b94337;
+  background: #fff8f6;
+}

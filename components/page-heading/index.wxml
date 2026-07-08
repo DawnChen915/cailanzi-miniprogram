@@ -1,0 +1,7 @@
+<view class="heading">
+  <view class="copy">
+    <text class="title">{{title}}</text>
+    <text wx:if="{{subtitle}}" class="subtitle">{{subtitle}}</text>
+  </view>
+  <view wx:if="{{actionLabel}}" class="action {{actionVariant}}" bindtap="handleAction" hover-class="action-hover">{{actionLabel}}</view>
+</view>

@@ -1,0 +1,7 @@
+{
+  "navigationStyle": "custom",
+  "usingComponents": {
+    "page-heading": "/components/page-heading/index",
+    "recipe-card": "/components/recipe-card/index"
+  }
+}

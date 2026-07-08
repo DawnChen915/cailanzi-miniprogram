@@ -1,0 +1,31 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/pantry/index",
+    "pages/recipes/index",
+    "pages/shopping/index",
+    "pages/profile/index"
+  ],
+  "window": {
+    "navigationStyle": "custom",
+    "backgroundTextStyle": "light",
+    "backgroundColor": "#f8faf7",
+    "navigationBarTitleText": "菜篮子"
+  },
+  "tabBar": {
+    "custom": true,
+    "color": "#7b827d",
+    "selectedColor": "#176b35",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/home/index", "text": "今日" },
+      { "pagePath": "pages/pantry/index", "text": "库存" },
+      { "pagePath": "pages/recipes/index", "text": "菜谱" },
+      { "pagePath": "pages/shopping/index", "text": "清单" },
+      { "pagePath": "pages/profile/index", "text": "我的" }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}
