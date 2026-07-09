@@ -1,6 +1,7 @@
 const { store } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
 const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
+const { showShareMenu, createShareAppMessage, createShareTimeline } = require('../../utils/share')
 
 Page({
   data: {
@@ -10,6 +11,7 @@ Page({
   },
 
   onLoad() {
+    showShareMenu()
     this.setData({ headerPaddingTop: getHeaderPaddingTop() })
     this.unsubscribe = store.subscribe(() => this.refresh())
     store.init()
@@ -58,4 +60,17 @@ Page({
   },
 
   goRecipes() { wx.switchTab({ url: '/pages/recipes/index' }) },
+
+  // Enables WeChat forwarding from the shopping page.
+  onShareAppMessage() {
+    return createShareAppMessage({
+      title: '菜篮子：缺什么直接生成采购清单',
+      path: '/pages/shopping/index',
+    })
+  },
+
+  // Enables sharing the shopping page to Moments.
+  onShareTimeline() {
+    return createShareTimeline({ title: '菜篮子：缺什么直接生成采购清单' })
+  },
 })

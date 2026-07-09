@@ -4,14 +4,31 @@
 }
 
 .heading {
+  position: relative;
   width: 100%;
+  min-height: 150rpx;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: 22rpx;
+  overflow: hidden;
+}
+
+.heading-illustration {
+  position: absolute;
+  z-index: 0;
+  right: -48rpx;
+  bottom: -58rpx;
+  width: 300rpx;
+  height: 200rpx;
+  display: block;
+  opacity: 0.2;
+  pointer-events: none;
 }
 
 .copy {
+  position: relative;
+  z-index: 1;
   min-width: 0;
   text-align: left;
 }
@@ -39,6 +56,8 @@
 }
 
 .action {
+  position: relative;
+  z-index: 1;
   flex: none;
   margin: 0;
   text-align: center;

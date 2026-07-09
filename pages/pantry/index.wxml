@@ -1,5 +1,10 @@
-<view class="screen pantry-screen" style="padding-top: {{headerPaddingTop}}px;">
-  <page-heading title="我的库存" subtitle="每一份存货都值得被好好安排。" action-label="添加食材" action-variant="primary" bind:action="openAdd" />
+<view class="screen pantry-screen">
+  <view class="pantry-hero" style="padding-top: {{headerPaddingTop}}px;">
+    <image class="pantry-hero-bg" src="/assets/backgrounds/pantry-header.jpg" mode="aspectFill" />
+    <view class="pantry-hero-content">
+      <page-heading title="我的库存" subtitle="每一份存货都值得被好好安排。" action-label="添加食材" action-variant="primary" show-illustration="{{false}}" bind:action="openAdd" />
+    </view>
+  </view>
 
   <scroll-view class="filters" scroll-x enhanced show-scrollbar="{{false}}">
     <view class="filter-track">
@@ -10,7 +15,7 @@
   <view class="surface pantry-list">
     <view wx:for="{{pantry}}" wx:key="id" class="pantry-row">
       <view class="pantry-summary" data-id="{{item.id}}" bindtap="openEdit" hover-class="row-hover">
-        <view class="food-marker {{item.category}}"><image class="category-icon" src="/assets/icons/categories/{{item.category}}.svg" mode="aspectFit" /></view>
+        <view class="food-marker {{item.category}}"><text class="category-emoji">{{item.categoryEmoji}}</text></view>
         <view class="pantry-copy"><text class="pantry-name">{{item.name}}</text><text class="pantry-meta">{{item.locationText}} · {{item.status}} · 点击编辑</text></view>
       </view>
       <text class="pantry-value">{{item.quantityText}}</text>

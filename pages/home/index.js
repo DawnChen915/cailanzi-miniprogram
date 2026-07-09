@@ -1,6 +1,7 @@
 const { store } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
 const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
+const { showShareMenu, createShareAppMessage, createShareTimeline } = require('../../utils/share')
 
 Page({
   data: {
@@ -11,6 +12,7 @@ Page({
   },
 
   onLoad() {
+    showShareMenu()
     this.setData({ headerPaddingTop: getHeaderPaddingTop() })
     this.unsubscribe = store.subscribe(() => this.refresh())
     store.init()
@@ -41,4 +43,17 @@ Page({
 
   goPantry() { wx.switchTab({ url: '/pages/pantry/index' }) },
   goRecipes() { wx.switchTab({ url: '/pages/recipes/index' }) },
+
+  // Enables WeChat forwarding from the home page.
+  onShareAppMessage() {
+    return createShareAppMessage({
+      title: '菜篮子：今天吃什么先看库存',
+      path: '/pages/home/index',
+    })
+  },
+
+  // Enables sharing the home page to Moments.
+  onShareTimeline() {
+    return createShareTimeline({ title: '菜篮子：今天吃什么先看库存' })
+  },
 })

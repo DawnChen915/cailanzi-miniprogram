@@ -1,13 +1,16 @@
-<view class="screen profile-screen" style="padding-top: {{headerPaddingTop}}px;">
-  <view class="profile-head">
-    <button class="avatar-button" open-type="chooseAvatar" bindchooseavatar="chooseAvatar">
-      <image wx:if="{{draftAvatarUrl}}" class="avatar-image" src="{{draftAvatarUrl}}" mode="aspectFill" />
-      <text wx:else class="avatar-fallback">{{avatarText}}</text>
-      <text class="avatar-edit">编辑</text>
-    </button>
-    <view class="profile-copy">
-      <input class="profile-name" type="nickname" maxlength="20" value="{{draftNickname}}" placeholder="填写你的昵称" bindinput="inputNickname" />
-      <view class="role-line"><text class="role-badge {{user.role === 'admin' ? 'admin' : ''}}">{{user.roleLabel || '微信用户'}}</text><text class="role-copy">{{roleDescription}}</text></view>
+<view class="screen profile-screen">
+  <view class="profile-hero" style="padding-top: {{headerPaddingTop}}px;">
+    <image class="profile-hero-bg" src="/assets/backgrounds/profile-header.jpg" mode="aspectFill" />
+    <view class="profile-head">
+      <button class="avatar-button" open-type="chooseAvatar" bindchooseavatar="chooseAvatar">
+        <image wx:if="{{draftAvatarUrl}}" class="avatar-image" src="{{draftAvatarUrl}}" mode="aspectFill" />
+        <text wx:else class="avatar-fallback">{{avatarText}}</text>
+        <text class="avatar-edit">编辑</text>
+      </button>
+      <view class="profile-copy">
+        <input class="profile-name" type="nickname" maxlength="20" value="{{draftNickname}}" placeholder="填写你的昵称" bindinput="inputNickname" />
+        <view class="role-line"><text class="role-badge {{user.role === 'admin' ? 'admin' : ''}}">{{user.roleLabel || '微信用户'}}</text><text class="role-copy">{{roleDescription}}</text></view>
+      </view>
     </view>
   </view>
 
@@ -26,6 +29,11 @@
       <text class="setting-copy">{{syncDetail}}</text>
     </view>
     <view class="setting-row"><text class="setting-title">本地缓存</text><text class="setting-copy">断网时仍可管理库存，联网后自动同步</text></view>
-    <view class="reset-row" bindtap="resetData" hover-class="setting-hover"><text>恢复示例数据</text><text class="chevron">›</text></view>
+    <view class="reset-row" bindtap="resetData" hover-class="setting-hover"><text>清空厨房数据</text><text class="chevron">›</text></view>
+  </view>
+
+  <view class="app-info">
+    <text>备案号：{{icpRecordNo}}</text>
+    <text>版本号：v{{appVersion}}</text>
   </view>
 </view>

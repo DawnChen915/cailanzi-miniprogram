@@ -1,5 +1,10 @@
-<view class="screen recipes-screen" style="padding-top: {{headerPaddingTop}}px;">
-  <page-heading title="选菜做饭" subtitle="自动计算缺少的食材，过期库存不计入可用数量。" />
+<view class="screen recipes-screen">
+  <view class="recipes-hero" style="padding-top: {{headerPaddingTop}}px;">
+    <image class="recipes-hero-bg" src="/assets/backgrounds/recipes-header.jpg" mode="aspectFill" />
+    <view class="recipes-hero-content">
+      <page-heading title="选菜做饭" subtitle="自动计算缺少的食材，过期库存不计入可用数量。" show-illustration="{{false}}" />
+    </view>
+  </view>
 
   <view class="servings-row">
     <text class="servings-label">用餐人数</text>

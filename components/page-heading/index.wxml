@@ -1,4 +1,5 @@
 <view class="heading">
+  <image wx:if="{{showIllustration}}" class="heading-illustration" src="/assets/illustrations/home-kitchen.svg" mode="aspectFit" />
   <view class="copy">
     <text class="title">{{title}}</text>
     <text wx:if="{{subtitle}}" class="subtitle">{{subtitle}}</text>

@@ -1,6 +1,7 @@
 const { store, categories, categoryOrder, units, locationOptions, dateAfter } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
 const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
+const { showShareMenu, createShareAppMessage, createShareTimeline } = require('../../utils/share')
 
 function emptyForm() {
   return { name: '', quantity: 1, unit: '个', category: 'vegetable', location: 'fridge', expireDate: '', threshold: 1 }
@@ -26,6 +27,7 @@ Page({
   },
 
   onLoad() {
+    showShareMenu()
     this.setData({ headerPaddingTop: getHeaderPaddingTop() })
     this.unsubscribe = store.subscribe(() => this.refresh())
     store.init()
@@ -131,5 +133,18 @@ Page({
         wx.showToast({ title: '食材已删除', icon: 'success' })
       },
     })
+  },
+
+  // Enables WeChat forwarding from the pantry page.
+  onShareAppMessage() {
+    return createShareAppMessage({
+      title: '菜篮子：家里还剩什么一眼看清',
+      path: '/pages/pantry/index',
+    })
+  },
+
+  // Enables sharing the pantry page to Moments.
+  onShareTimeline() {
+    return createShareTimeline({ title: '菜篮子：家里还剩什么一眼看清' })
   },
 })

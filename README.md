@@ -24,7 +24,7 @@
 - `pages/pantry/`：库存筛选、增删改和数量调整
 - `pages/recipes/`：人数调整、菜谱选择、详情、生成清单和做菜扣减
 - `pages/shopping/`：采购勾选和确认入库
-- `pages/profile/`：云同步状态、本地缓存说明和示例数据恢复
+- `pages/profile/`：云同步状态、本地缓存说明、备案号、版本号和数据清空入口
 - `services/auth-store.js`：微信身份登录、登录态缓存、头像上传和客户端权限守卫
 - `custom-tab-bar/`：五个主页面的统一底部导航和采购数量角标
 - `components/`：页面标题、分区标题和菜谱卡片等复用视图

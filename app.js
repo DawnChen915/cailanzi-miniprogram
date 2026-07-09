@@ -1,4 +1,6 @@
 const CLOUD_ENV_ID = 'cloud1-4g1qwje8ea388b2f'
+const APP_VERSION = '1.0.0'
+const ICP_RECORD_NO = '蜀ICP备2025156600号-2X'
 const { authStore } = require('./services/auth-store')
 
 App({
@@ -18,6 +20,8 @@ App({
 
   globalData: {
     appName: '菜篮子',
+    appVersion: APP_VERSION,
+    icpRecordNo: ICP_RECORD_NO,
     cloudEnvId: CLOUD_ENV_ID,
     cloudAvailable: Boolean(wx.cloud),
     authReady: null,

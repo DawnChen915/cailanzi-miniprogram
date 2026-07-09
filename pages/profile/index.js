@@ -1,6 +1,7 @@
 const { store } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
 const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
+const { showShareMenu, createShareAppMessage, createShareTimeline } = require('../../utils/share')
 
 Page({
   data: {
@@ -18,9 +19,12 @@ Page({
     draftAvatarUrl: '',
     profileDirty: false,
     savingProfile: false,
+    appVersion: '',
+    icpRecordNo: '',
   },
 
   onLoad() {
+    showShareMenu()
     this.setData({ headerPaddingTop: getHeaderPaddingTop() })
     this.unsubscribe = store.subscribe(() => this.refresh())
     this.unsubscribeAuth = authStore.subscribe(() => this.refresh())
@@ -41,6 +45,7 @@ Page({
   },
 
   refresh() {
+    const app = getApp()
     const view = store.profileView()
     const auth = authStore.view()
     const user = auth.user || {}
@@ -54,6 +59,8 @@ Page({
       roleDescription: auth.roleDescription,
       user,
       avatarText: user.nickname ? user.nickname.slice(0, 1) : '菜',
+      appVersion: app.globalData.appVersion || '1.0.0',
+      icpRecordNo: app.globalData.icpRecordNo || '蜀ICP备2025156600号-2X',
     }
     if (!this.data.profileDirty) {
       nextData.draftNickname = user.nickname || ''
@@ -106,13 +113,26 @@ Page({
   async resetData() {
     if (!await authStore.requirePermission('kitchen:write')) return
     wx.showModal({
-      title: '恢复示例数据',
-      content: '这会替换当前库存和采购清单，并同步到云端。',
+      title: '清空厨房数据',
+      content: '这会清空当前库存、采购清单和已选菜谱，并同步到云端。',
       success: ({ confirm }) => {
         if (!confirm) return
         store.resetData()
-        wx.showToast({ title: '示例数据已恢复', icon: 'success' })
+        wx.showToast({ title: '已清空', icon: 'success' })
       },
     })
+  },
+
+  // Enables WeChat forwarding from the profile page while landing recipients on home.
+  onShareAppMessage() {
+    return createShareAppMessage({
+      title: '菜篮子：家庭库存和菜谱小助手',
+      path: '/pages/home/index',
+    })
+  },
+
+  // Enables sharing the app entry to Moments.
+  onShareTimeline() {
+    return createShareTimeline({ title: '菜篮子：家庭库存和菜谱小助手' })
   },
 })

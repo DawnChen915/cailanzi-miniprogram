@@ -1,6 +1,7 @@
 const { store } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
 const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
+const { showShareMenu, createShareAppMessage, createShareTimeline } = require('../../utils/share')
 
 Page({
   data: {
@@ -12,6 +13,7 @@ Page({
   },
 
   onLoad() {
+    showShareMenu()
     this.setData({ headerPaddingTop: getHeaderPaddingTop() })
     this.unsubscribe = store.subscribe(() => this.refresh())
     store.init()
@@ -100,5 +102,18 @@ Page({
         wx.showToast({ title: '做菜完成，库存已扣减', icon: 'success' })
       },
     })
+  },
+
+  // Enables WeChat forwarding from the recipes page.
+  onShareAppMessage() {
+    return createShareAppMessage({
+      title: '菜篮子：按现有食材配今晚的菜',
+      path: '/pages/recipes/index',
+    })
+  },
+
+  // Enables sharing the recipes page to Moments.
+  onShareTimeline() {
+    return createShareTimeline({ title: '菜篮子：按现有食材配今晚的菜' })
   },
 })

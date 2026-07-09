@@ -1,19 +1,43 @@
 .profile-screen {
-  padding-top: 96rpx;
+  overflow-x: hidden;
+}
+
+.profile-hero {
+  position: relative;
+  margin: 0 -30rpx;
+  padding: 0 30rpx 42rpx;
+  overflow: hidden;
+  background: #f8faf7;
+}
+
+.profile-hero-bg {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
 }
 
 .profile-head {
+  position: relative;
+  z-index: 1;
   width: 100%;
+  min-height: 190rpx;
   display: grid;
   grid-template-columns: 112rpx minmax(0, 1fr);
   align-items: center;
   gap: 24rpx;
   margin-top: 18rpx;
-  margin-bottom: 34rpx;
+  margin-bottom: 0;
+  overflow: hidden;
 }
 
 .avatar-button {
   position: relative;
+  z-index: 1;
   width: 112rpx;
   min-width: 112rpx;
   max-width: 112rpx;
@@ -56,6 +80,8 @@
 }
 
 .profile-copy {
+  position: relative;
+  z-index: 1;
   min-width: 0;
   text-align: left;
 }
@@ -106,6 +132,7 @@
 }
 
 .account-card {
+  margin-top: 24rpx;
   margin-bottom: 24rpx;
   padding: 26rpx 28rpx 28rpx;
 }
@@ -212,6 +239,25 @@
   line-height: 1.2;
   font-weight: 700;
   text-align: left;
+}
+
+.app-info {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  margin-top: 26rpx;
+  padding-bottom: 24rpx;
+  color: #8a938d;
+  font-size: 20rpx;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.app-info text {
+  width: 100%;
+  display: block;
+  text-align: center;
 }
 
 .chevron {

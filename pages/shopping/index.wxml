@@ -1,9 +1,14 @@
-<view class="screen shopping-screen" style="padding-top: {{headerPaddingTop}}px;">
-  <page-heading title="采购清单" subtitle="按库存差额生成，买完自动入库。" action-label="重新生成" action-variant="text" bind:action="regenerate" />
+<view class="screen shopping-screen">
+  <view class="shopping-hero" style="padding-top: {{headerPaddingTop}}px;">
+    <image class="shopping-hero-bg" src="/assets/backgrounds/shopping-header.jpg" mode="aspectFill" />
+    <view class="shopping-hero-content">
+      <page-heading title="采购清单" subtitle="按库存差额生成，买完自动入库。" action-label="重新生成" action-variant="text" show-illustration="{{false}}" bind:action="regenerate" />
+    </view>
+  </view>
 
   <view wx:if="{{groups.length}}" class="surface shopping-groups">
     <view wx:for="{{groups}}" wx:key="id" class="shopping-group">
-      <view class="group-head"><view class="group-name"><image class="group-icon" src="/assets/icons/categories/{{item.id}}.svg" mode="aspectFit" /><text>{{item.label}}</text></view><text class="group-count">{{item.items.length}} 项</text></view>
+      <view class="group-head"><view class="group-name"><text class="group-emoji">{{item.emoji}}</text><text>{{item.label}}</text></view><text class="group-count">{{item.items.length}} 项</text></view>
       <view class="group-items">
         <view wx:for="{{item.items}}" wx:key="id" class="shopping-row {{item.checked ? 'checked' : ''}}" data-id="{{item.id}}" bindtap="toggleShopping" hover-class="row-hover">
           <view class="check-control">{{item.checked ? '✓' : ''}}</view>

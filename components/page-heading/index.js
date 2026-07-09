@@ -4,6 +4,7 @@ Component({
     subtitle: { type: String, value: '' },
     actionLabel: { type: String, value: '' },
     actionVariant: { type: String, value: 'text' },
+    showIllustration: { type: Boolean, value: true },
   },
   methods: {
     handleAction() { this.triggerEvent('action') },

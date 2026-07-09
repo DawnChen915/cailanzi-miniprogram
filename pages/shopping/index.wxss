@@ -1,9 +1,33 @@
 .shopping-screen {
-  padding-top: 96rpx;
+  overflow-x: hidden;
+}
+
+.shopping-hero {
+  position: relative;
+  margin: 0 -30rpx;
+  padding: 0 30rpx 42rpx;
+  overflow: hidden;
+  background: #f8faf7;
+}
+
+.shopping-hero-bg {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.shopping-hero-content {
+  position: relative;
+  z-index: 1;
 }
 
 .shopping-groups {
-  margin-top: 34rpx;
+  margin-top: 24rpx;
 }
 
 .shopping-group + .shopping-group {
@@ -31,11 +55,11 @@
   text-align: left;
 }
 
-.group-icon {
-  width: 28rpx;
-  height: 28rpx;
+.group-emoji {
   display: block;
   flex: 0 0 28rpx;
+  font-size: 28rpx;
+  line-height: 1;
 }
 
 .group-count {
@@ -47,17 +71,17 @@
 }
 
 .group-items {
-  padding-left: 74rpx;
+  padding-left: 0;
 }
 
 .shopping-row {
   width: 100%;
   min-height: 94rpx;
   display: grid;
-  grid-template-columns: 36rpx minmax(0, 1fr) auto;
+  grid-template-columns: 34rpx minmax(0, 1fr) auto;
   align-items: center;
-  gap: 16rpx;
-  padding: 0 24rpx 0 18rpx;
+  gap: 13rpx;
+  padding: 0 22rpx 0 16rpx;
   border-top: 1rpx solid #e6ebe6;
   text-align: left;
 }
