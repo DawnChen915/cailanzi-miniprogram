@@ -2,6 +2,19 @@
 
 原生微信小程序版本。1.0 定位为家庭自用工具，使用微信云开发保存菜谱、家庭库存和采购清单。
 
+## 界面预览
+
+<p align="center">
+  <img src="docs/screenshots/home.png" alt="今日概览" width="31%">
+  <img src="docs/screenshots/pantry.png" alt="家庭库存" width="31%">
+  <img src="docs/screenshots/recipes.png" alt="菜谱推荐" width="31%">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/shopping.png" alt="采购清单" width="31%">
+  <img src="docs/screenshots/profile.png" alt="个人与家庭设置" width="31%">
+</p>
+
 ## 云开发环境
 
 - 环境 ID：从本地 `.env` 的 `CLOUD_ENV_ID` 读取，不提交到仓库
