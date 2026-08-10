@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>鱼</title>
+  <g stroke="#24563A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M48 19c-3 7-3 23 0 30-11 7-25 5-34-7-4-5-4-11 0-16 9-12 23-14 34-7Z" fill="#75A9B5"/><path d="m48 24 10-8v16l-10-8ZM48 44l10 8V36l-10 8Z" fill="#BBD7D9"/><circle cx="22" cy="31" r="2" fill="#24563A" stroke="none"/><path d="M29 24c5 5 5 15 0 20" fill="none"/></g>
+</svg>

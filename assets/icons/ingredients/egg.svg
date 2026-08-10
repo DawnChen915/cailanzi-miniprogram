@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>鸡蛋</title>
+  <path d="M48 39.5C48 50.3 41 57 32 57S16 50.3 16 39.5C16 27.2 25.4 8 32 8s16 19.2 16 31.5Z" fill="#FFF7D6" stroke="#24563A" stroke-width="3" stroke-linejoin="round"/>
+  <ellipse cx="31" cy="38" rx="8.5" ry="9.5" fill="#F4B942"/>
+  <path d="M23 23c2.3-4.7 5.7-9 9-10.8" stroke="#FFFDF2" stroke-width="3" stroke-linecap="round"/>
+</svg>

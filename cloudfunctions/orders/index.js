@@ -70,7 +70,7 @@ function calculateItems(recipeList, servings) {
 }
 
 function estimateTotal(items) {
-  const prices = { vegetable: 0.018, meat: 0.055, dairy: 0.025, aquatic: 0.06, staple: 0.012, seasoning: 0.01, other: 0.02 }
+  const prices = { vegetable: 0.018, fruit: 0.02, meat: 0.055, dairy: 0.025, aquatic: 0.06, staple: 0.012, seasoning: 0.01, herb: 0.02, other: 0.02 }
   return items.reduce((sum, item) => sum + item.amount * (prices[item.category] || prices.other), 0).toFixed(2)
 }
 

@@ -1,0 +1,15 @@
+<view class="reminder-page">
+  <view class="reminder-nav" style="padding-top: {{headerPaddingTop}}px;"><view class="back-control" role="button" aria-label="返回" bindtap="goBack"><image src="/assets/icons/arrow-left.svg" mode="aspectFit" /></view><text>临期提醒</text><view></view></view>
+  <view class="reminder-content">
+    <view class="reminder-hero"><text class="hero-kicker">少浪费一点</text><text class="hero-title">每天集中提醒一次</text><text class="hero-copy">临期和过期食材会合并通知。</text></view>
+    <view class="setting-card">
+      <view class="setting-row"><view><text class="setting-title">启用提醒</text><text class="setting-copy">每位成员独立设置</text></view><switch checked="{{enabled}}" color="#176b35" bindchange="toggleEnabled" /></view>
+      <picker mode="time" value="{{reminderTime}}" bindchange="pickTime"><view class="setting-row"><view><text class="setting-title">提醒时间</text><text class="setting-copy">建议选在准备晚饭之前</text></view><text class="setting-value">{{reminderTime}} ›</text></view></picker>
+      <picker range="{{leadOptions}}" value="{{leadDays}}" bindchange="pickLead"><view class="setting-row"><view><text class="setting-title">提前多久</text><text class="setting-copy">到期与过期合并提醒</text></view><text class="setting-value">{{leadOptions[leadDays]}} ›</text></view></picker>
+    </view>
+    <view class="subscription-card"><view class="subscription-count"><text>{{availableCount}}</text><text>次可用</text></view><view class="subscription-copy"><text class="setting-title">微信消息授权</text><text class="setting-copy">用完后可再次开启。</text></view></view>
+    <view class="primary-control" bindtap="requestReminder">开启下一次微信提醒</view>
+    <view class="secondary-control save-control" bindtap="saveSettings">{{saving ? '正在保存' : '保存提醒设置'}}</view>
+    <text wx:if="{{!templateReady}}" class="config-tip">订阅消息模板尚未生效，请重新部署 reminders 云函数后再试。</text>
+  </view>
+</view>

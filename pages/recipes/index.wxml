@@ -2,32 +2,100 @@
   <view class="recipes-hero" style="padding-top: {{headerPaddingTop}}px;">
     <image class="recipes-hero-bg" src="/assets/backgrounds/recipes-header.jpg" mode="aspectFill" />
     <view class="recipes-hero-content">
-      <page-heading title="选菜做饭" subtitle="自动计算缺少的食材，过期库存不计入可用数量。" show-illustration="{{false}}" />
+      <text class="recipes-title">今晚菜单</text>
+      <text class="recipes-subtitle">从家中库存里，精选几道刚好能做的菜</text>
     </view>
   </view>
 
-  <view class="servings-row">
-    <text class="servings-label">用餐人数</text>
-    <view class="servings-controls"><view class="step-control" data-delta="-1" bindtap="adjustServings">−</view><text class="servings-value">{{servings}} 人</text><view class="step-control" data-delta="1" bindtap="adjustServings">＋</view></view>
+  <view class="recipe-tools">
+    <view class="search-serving-row">
+      <view class="recipe-search"><view class="search-icon"><image src="/assets/icons/search.svg" mode="aspectFit" /></view><input value="{{recipeQuery}}" placeholder="搜索菜名、食材" bindinput="searchRecipes" /></view>
+      <view class="servings-controls" aria-label="调整用餐人数">
+        <view class="servings-step" data-delta="-1" bindtap="adjustServings">−</view>
+        <view class="servings-value"><image src="/assets/icons/people.svg" mode="aspectFit" /><text>{{servings}}人</text></view>
+        <view class="servings-step plus" data-delta="1" bindtap="adjustServings">＋</view>
+      </view>
+    </view>
+    <scroll-view class="recipe-filters" scroll-x enhanced show-scrollbar="{{false}}">
+      <view class="recipe-filter-track"><view wx:for="{{recipeFilters}}" wx:key="id" class="recipe-filter {{recipeFilter === item.id ? 'selected' : ''}}" data-id="{{item.id}}" bindtap="filterRecipes"><text>{{item.label}}</text></view></view>
+    </scroll-view>
+  </view>
+
+  <view class="recipe-section-heading">
+    <view class="section-title-wrap"><view class="section-title-line"></view><text>主厨推荐</text></view>
+    <view class="private-recipe-action" bindtap="openCustomRecipe"><image src="/assets/icons/plus.svg" mode="aspectFit" /><text>私房菜</text></view>
   </view>
 
   <view class="recipe-grid">
-    <recipe-card wx:for="{{recipes}}" wx:key="id" recipe="{{item}}" bind:detail="openRecipe" bind:select="toggleRecipe" />
+    <view wx:for="{{recipes}}" wx:key="id" class="recipe-card-slot {{item.featured ? 'featured' : ''}}"><recipe-card recipe="{{item}}" featured="{{item.featured}}" bind:detail="openRecipe" bind:select="toggleRecipe" bind:wish="toggleWish" /></view>
   </view>
-  <view wx:if="{{!recipes.length}}" class="recipe-empty">还没有加载到云端菜谱，请先将 recipes.import.json 导入 recipes 集合。</view>
+  <view wx:if="{{!recipes.length}}" class="recipe-empty">
+    <text>{{recipeQuery || recipeFilter !== 'all' ? '没有符合条件的菜谱，换个筛选试试。' : hiddenPreferenceCount ? '当前菜谱都被忌口或减少推荐规则隐藏了。' : '菜谱暂时没有加载成功，请稍后重试。'}}</text>
+    <view wx:if="{{hiddenPreferenceCount && !recipeQuery && recipeFilter === 'all'}}" class="empty-preference-action" bindtap="goPreferences">调整推荐偏好</view>
+  </view>
 </view>
 
-<view class="bottom-actions"><view class="secondary-control" bindtap="cookSelected">完成做菜</view><view class="primary-control" bindtap="generateShopping">生成采购清单</view></view>
+<view class="bottom-actions">
+  <view class="bottom-summary">
+    <view class="selected-count {{selectedCount ? 'active' : ''}}">{{selectedCount}}</view>
+    <view class="selected-copy"><text class="selected-title">{{selectedCount ? '已选 ' + selectedCount + ' 道' : '今晚菜单'}}</text><text class="selected-hint">{{selectedCount ? '准备开始做菜' : '请选择菜品'}}</text></view>
+  </view>
+  <view class="action-grid"><view class="secondary-control {{!selectedCount ? 'disabled' : ''}}" bindtap="cookSelected"><text>完成做菜</text></view><view class="primary-control {{!selectedCount ? 'disabled' : ''}}" bindtap="generateShopping"><image class="action-symbol" src="/assets/icons/shopping.svg" mode="aspectFit" /><text>生成清单</text></view></view>
+</view>
 
 <view wx:if="{{modalOpen}}" class="modal-mask" bindtap="closeModal">
   <view class="recipe-modal" catchtap="noop">
-    <view class="modal-head"><text>{{activeRecipe.name}}</text><view class="close-control" bindtap="closeModal">×</view></view>
+    <view class="modal-head"><text>{{activeRecipe.name}}</text><view class="modal-head-tools"><view class="favorite-control {{activeRecipe.favorite ? 'active' : ''}}" aria-label="{{activeRecipe.favorite ? '取消收藏' : '收藏菜谱'}}" bindtap="toggleFavorite"><image src="/assets/icons/heart.svg" mode="aspectFit" /></view><view class="close-control" aria-label="关闭" bindtap="closeModal"><image src="/assets/icons/close.svg" mode="aspectFit" /></view></view></view>
     <scroll-view class="detail-scroll" scroll-y enhanced show-scrollbar="{{false}}">
-      <view class="detail-badge"><text>{{activeRecipe.mark}}</text></view>
-      <view class="detail-meta"><text>{{activeRecipe.time}} 分钟</text><text>{{activeRecipe.servings}} 人份</text></view>
-      <view class="detail-section"><text class="detail-title">所需食材</text><view wx:for="{{activeRecipe.ingredientsView}}" wx:key="id" class="ingredient-row"><text>{{item.name}}</text><text>{{item.amountText}}</text></view></view>
+      <image wx:if="{{activeImageSource}}" class="detail-photo" src="{{activeImageSource}}" mode="aspectFill" binderror="handleDetailImageError" />
+      <image wx:else class="detail-photo" src="{{activeRecipe.coverPath}}" mode="aspectFill" />
+      <view class="detail-meta"><text>{{activeRecipe.time}} 分钟</text><text>{{activeRecipe.servings}} 人份</text><text wx:if="{{activeRecipe.calories}}">{{activeRecipe.caloriesEstimated ? '约 ' : ''}}{{activeRecipe.calories}} 千卡/人</text><text wx:if="{{activeRecipe.custom}}" class="custom-label">家庭自建</text><text wx:elif="{{activeRecipe.hasHouseholdImage}}" class="custom-label">家庭图片</text></view>
+      <view wx:if="{{activeRecipe.custom}}" class="custom-manage-row"><view bindtap="editCustomRecipe">编辑餐谱</view><view class="delete" bindtap="deleteCustomRecipe">删除</view></view>
+      <view wx:else class="custom-manage-row household-image-row"><view bindtap="changeHouseholdRecipeImage">{{publicImageUploading ? '上传中…' : activeRecipe.hasHouseholdImage ? '更换家庭图片' : '上传家庭做菜图片'}}</view><view wx:if="{{activeRecipe.hasHouseholdImage}}" class="delete" bindtap="deleteHouseholdRecipeImage">移除</view></view>
+      <view class="wish-banner {{activeRecipe.wantedByMe ? 'active' : ''}}" data-id="{{activeRecipe.id}}" bindtap="toggleWish"><view><text class="wish-banner-title">{{activeRecipe.wantedByMe ? '我也想吃这道菜' : '想让家人知道你想吃？'}}</text><text class="wish-banner-copy">{{activeRecipe.wishCount ? activeRecipe.wishCount + ' 位家人今天想吃' : '点一下会出现在家庭动态中'}}</text></view><text class="wish-banner-action">{{activeRecipe.wantedByMe ? '已想吃 ✓' : '我想吃'}}</text></view>
+      <view class="preference-actions"><view class="preference-action {{activeRecipe.liked ? 'active' : ''}}" data-reaction="like" bindtap="rateRecipe">{{activeRecipe.liked ? '喜欢 ✓' : '喜欢'}}</view><view class="preference-action {{activeRecipe.disliked ? 'negative' : ''}}" data-reaction="dislike" bindtap="rateRecipe">{{activeRecipe.disliked ? '不喜欢 ✓' : '不喜欢'}}</view><view class="preference-action" bindtap="hideRecipe">减少推荐</view></view>
+      <view class="detail-section"><text class="detail-title">所需食材</text><view wx:for="{{activeRecipe.ingredientsView}}" wx:key="id" class="ingredient-row"><view class="ingredient-name"><view class="ingredient-marker"><image wx:if="{{item.iconPath}}" src="{{item.iconPath}}" mode="aspectFit" /><text wx:else>{{item.categoryEmoji}}</text></view><text>{{item.name}}</text></view><text>{{item.amountText}}</text></view></view>
       <view class="detail-section"><text class="detail-title">做法步骤</text><view wx:for="{{activeRecipe.steps}}" wx:for-index="stepIndex" wx:key="*this" class="step-row"><text class="step-index">{{stepIndex + 1}}</text><text class="step-copy">{{item}}</text></view></view>
     </scroll-view>
     <view class="modal-actions"><view class="secondary-control" bindtap="closeModal">关闭</view><view class="primary-control" data-id="{{activeRecipe.id}}" bindtap="toggleRecipe">{{activeRecipe.selected ? '取消选择' : '选择这道菜'}}</view></view>
+  </view>
+</view>
+
+<view wx:if="{{customModalOpen}}" class="modal-mask" bindtap="closeCustomModal">
+  <view class="custom-recipe-modal" catchtap="noop">
+    <view class="modal-head custom-modal-head"><text>{{customForm.id ? '编辑自定义餐谱' : '新建自定义餐谱'}}</text><view class="close-control" aria-label="关闭" bindtap="closeCustomModal"><image src="/assets/icons/close.svg" mode="aspectFit" /></view></view>
+    <scroll-view class="custom-form-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+      <view class="photo-editor" bindtap="chooseCustomImage">
+        <image wx:if="{{customForm.imagePreview}}" src="{{customForm.imagePreview}}" mode="aspectFill" />
+        <view wx:else class="photo-placeholder"><text class="photo-plus">＋</text><text>上传做菜图片</text><text class="photo-hint">支持拍照或从相册选择</text></view>
+      </view>
+      <view wx:if="{{customForm.imagePreview}}" class="remove-photo" bindtap="removeCustomImage">移除图片</view>
+
+      <view class="custom-field"><text class="custom-field-label">餐谱名称</text><input value="{{customForm.name}}" maxlength="30" placeholder="例如：妈妈的红烧肉" data-field="name" bindinput="inputCustomForm" /></view>
+      <view class="custom-inline-fields">
+        <view class="custom-field"><text class="custom-field-label">用时（分钟）</text><input type="number" value="{{customForm.time}}" data-field="time" bindinput="inputCustomForm" /></view>
+        <view class="custom-field"><text class="custom-field-label">基础份数（人）</text><input type="number" value="{{customForm.base}}" data-field="base" bindinput="inputCustomForm" /></view>
+      </view>
+      <view class="custom-field"><text class="custom-field-label">热量（千卡/人）</text><input type="number" value="{{customForm.calories}}" placeholder="选填，例如 480" data-field="calories" bindinput="inputCustomForm" /><text class="field-help">填写每人一份的估算热量，保存后会展示在卡片和详情中。</text></view>
+      <view class="custom-field">
+        <view class="custom-list-heading"><view><text class="custom-field-label">食材清单</text><text class="field-help">像核对小票一样逐条填写名称、用量和单位。</text></view><view class="custom-add-row" bindtap="addCustomIngredient">＋ 添加食材</view></view>
+        <view wx:for="{{customForm.ingredients}}" wx:key="index" class="custom-ingredient-row">
+          <text class="ingredient-row-index">{{index + 1}}</text>
+          <input class="ingredient-row-name" value="{{item.name}}" maxlength="30" placeholder="食材名称" data-index="{{index}}" data-field="name" bindinput="inputCustomIngredient" />
+          <input class="ingredient-row-amount" type="digit" value="{{item.amount}}" placeholder="用量" data-index="{{index}}" data-field="amount" bindinput="inputCustomIngredient" />
+          <picker class="ingredient-row-unit" range="{{unitOptions}}" data-index="{{index}}" bindchange="pickCustomIngredientUnit"><view>{{item.unit}} ›</view></picker>
+          <view class="ingredient-row-remove" data-index="{{index}}" bindtap="removeCustomIngredient">×</view>
+        </view>
+      </view>
+      <view class="custom-field">
+        <view class="custom-list-heading"><view><text class="custom-field-label">做法步骤</text><text class="field-help">一步一条，可随时添加或移除。</text></view><view class="custom-add-row" bindtap="addCustomStep">＋ 添加步骤</view></view>
+        <view wx:for="{{customForm.steps}}" wx:key="index" class="custom-entry-row step-entry-row">
+          <view class="custom-row-head"><text>第 {{index + 1}} 步</text><view class="custom-row-remove" data-index="{{index}}" bindtap="removeCustomStep">移除</view></view>
+          <textarea value="{{item.text}}" maxlength="200" auto-height placeholder="填写这一步怎么做" data-index="{{index}}" bindinput="inputCustomStep"></textarea>
+        </view>
+      </view>
+      <view class="custom-form-bottom-space"></view>
+    </scroll-view>
+    <view class="custom-form-actions"><view class="secondary-control" bindtap="closeCustomModal">取消</view><view class="primary-control {{customSaving ? 'disabled' : ''}}" bindtap="saveCustomRecipe">{{customSaving ? '保存中…' : '保存餐谱'}}</view></view>
   </view>
 </view>

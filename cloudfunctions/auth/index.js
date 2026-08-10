@@ -22,10 +22,16 @@ function safeText(value, maxLength) {
 
 async function isAdmin(openId) {
   try {
-    const result = await admins.doc(openId).get()
-    return Boolean(result.data && result.data.enabled === true)
+    const legacy = await admins.doc(openId).get()
+    if (legacy.data && legacy.data.enabled === true) return true
   } catch (error) {
     if (!isMissingDocument(error)) console.warn('admin lookup failed', error)
+  }
+  try {
+    const result = await admins.where({ openId }).limit(5).get()
+    return Boolean(result.data && result.data.some((item) => item.enabled === true))
+  } catch (error) {
+    console.warn('admin field lookup failed', error)
     return false
   }
 }

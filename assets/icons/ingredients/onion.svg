@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>洋葱</title>
+  <path d="M32 19c-2.4-5.2-.8-8.7 3.8-11.4M32 19c2.4-5.2.8-8.7-3.8-11.4" stroke="#24563A" stroke-width="3" stroke-linecap="round"/>
+  <path d="M32 18c4.4 6.3 15.8 8.4 18.7 19.3C53.2 46.7 45 56 32 56s-21.2-9.3-18.7-18.7C16.2 26.4 27.6 24.3 32 18Z" fill="#C9A0D5" stroke="#24563A" stroke-width="3"/>
+  <path d="M32 24v30M24 28c-4.7 8.6-2.5 19.6 4 25M40 28c4.7 8.6 2.5 19.6-4 25" stroke="#E6C8ED" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

@@ -1,6 +1,6 @@
 {
   "libVersion": "3.8.0",
-  "projectname": "cailanzi-miniprogram",
+  "projectname": "wechat-miniprogram",
   "condition": {},
   "setting": {
     "urlCheck": false,
@@ -17,7 +17,7 @@
     "showES6CompileOption": false,
     "compileHotReLoad": true,
     "checkInvalidKey": true,
-    "ignoreDevUnusedFiles": true,
+    "ignoreDevUnusedFiles": false,
     "bigPackageSizeSupport": false
   }
 }

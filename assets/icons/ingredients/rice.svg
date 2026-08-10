@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>大米</title>
+  <path d="M15 26h34l-3 27H18l-3-27Z" fill="#E8CF9B" stroke="#24563A" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M18 26c0-8.3 6.3-15 14-15s14 6.7 14 15" fill="#FFFDF2" stroke="#24563A" stroke-width="3"/>
+  <path d="M24 22c1-3 3.8-5.5 7-6.2M27 36c2.8 2 6.8 2 9.8 0M29 42c2 1.5 4.7 1.5 6.8 0" stroke="#C59B5C" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

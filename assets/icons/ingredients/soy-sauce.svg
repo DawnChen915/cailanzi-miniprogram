@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>生抽</title>
+  <path d="M25 8h14v8H25z" fill="#C9824C" stroke="#24563A" stroke-width="3"/>
+  <path d="M23 16h18l5 9v27c0 2.2-1.8 4-4 4H22c-2.2 0-4-1.8-4-4V25l5-9Z" fill="#8E4E31" stroke="#24563A" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M18 29h28M23 35h18v14H23z" fill="#FFF2D2" stroke="#24563A" stroke-width="2.5"/>
+  <path d="M28 40h8M28 44h8" stroke="#C9824C" stroke-width="2" stroke-linecap="round"/>
+</svg>

@@ -80,6 +80,23 @@
   white-space: nowrap;
 }
 
+.section-action image {
+  width: 30rpx;
+  height: 30rpx;
+  display: block;
+  filter: brightness(0) saturate(100%) invert(29%) sepia(57%) saturate(814%) hue-rotate(91deg) brightness(83%);
+}
+
+.section-action.icon-only {
+  width: 72rpx;
+  min-width: 72rpx;
+  height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0;
+}
+
 .section-action-hover {
   opacity: 0.72;
 }

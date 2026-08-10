@@ -1,0 +1,14 @@
+{
+  "name": "ingredient-iconfont-converter",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Convert ingredient SVG strokes into Iconfont-compatible filled paths.",
+  "scripts": {
+    "generate": "node generate-iconfont-compatible-icons.cjs"
+  },
+  "dependencies": {
+    "cheerio": "1.2.0",
+    "outline-stroke": "0.0.0",
+    "svgpath": "2.6.0"
+  }
+}

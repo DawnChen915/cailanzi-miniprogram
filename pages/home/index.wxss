@@ -5,7 +5,7 @@
 .home-hero {
   position: relative;
   margin: 0 -30rpx;
-  padding: 0 30rpx 42rpx;
+  padding: 0 30rpx 30rpx;
   overflow: hidden;
   background: #f8faf7;
 }
@@ -19,6 +19,7 @@
   height: 100%;
   display: block;
   pointer-events: none;
+  opacity: 0.76;
 }
 
 .home-hero-content {
@@ -78,9 +79,9 @@
 .intro {
   position: relative;
   width: 100%;
-  min-height: 190rpx;
+  min-height: 154rpx;
   overflow: hidden;
-  margin-top: 46rpx;
+  margin-top: 32rpx;
   text-align: left;
 }
 
@@ -101,7 +102,7 @@
 
 .title {
   color: #153f27;
-  font-size: 48rpx;
+  font-size: 45rpx;
   line-height: 1.18;
   font-weight: 800;
   letter-spacing: -1rpx;
@@ -119,21 +120,21 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   position: relative;
   z-index: 3;
-  margin-top: 18rpx;
+  margin-top: 14rpx;
   box-shadow: 0 10rpx 28rpx rgba(32, 58, 39, 0.07);
 }
 
 .metric {
   position: relative;
   min-width: 0;
-  padding: 24rpx 6rpx 22rpx;
+  padding: 20rpx 6rpx 18rpx;
   text-align: center;
 }
 
 .metric + .metric::before {
   position: absolute;
-  top: 24rpx;
-  bottom: 24rpx;
+  top: 20rpx;
+  bottom: 20rpx;
   left: 0;
   width: 1rpx;
   background: #e6ebe6;
@@ -169,7 +170,7 @@
 
 .section-block {
   width: 100%;
-  margin-top: 42rpx;
+  margin-top: 34rpx;
 }
 
 .home-list {
@@ -179,7 +180,7 @@
 .food-row,
 .recipe-row {
   width: 100%;
-  min-height: 108rpx;
+  min-height: 98rpx;
   display: grid;
   grid-template-columns: 58rpx minmax(0, 1fr) auto;
   align-items: center;
@@ -210,10 +211,18 @@
   line-height: 1;
 }
 
+.ingredient-icon {
+  width: 46rpx;
+  height: 46rpx;
+  display: block;
+}
+
 .food-marker.meat,
 .food-marker.aquatic { background: #faece9; }
 .food-marker.dairy,
 .food-marker.staple { background: #fcf4df; }
+.food-marker.fruit { background: #fff0e8; }
+.food-marker.herb { background: #edf4e5; }
 
 .row-copy {
   min-width: 0;
@@ -281,6 +290,35 @@
   font-size: 24rpx;
   text-align: center;
 }
+
+.home-empty text {
+  display: block;
+}
+
+.home-empty-action {
+  width: 250rpx;
+  margin: 22rpx auto 0;
+}
+
+.family-feed-card { margin-top: 17rpx; overflow: hidden; }
+.family-wish-row { min-height: 92rpx; display: grid; grid-template-columns: 54rpx minmax(0,1fr) auto; align-items: center; gap: 15rpx; padding: 0 22rpx; border-bottom: 1rpx solid #ebeeeb; }
+.family-wish-mark { width: 54rpx; height: 54rpx; border-radius: 17rpx; color: #a64538; background: #f8e9e6; font-size: 25rpx; font-weight: 900; line-height: 54rpx; text-align: center; }
+.family-wish-copy { min-width: 0; text-align: left; }
+.family-wish-copy text { display: block; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.family-wish-copy text:first-child { color: #28312b; font-size: 25rpx; font-weight: 800; }
+.family-wish-copy text:last-child { margin-top: 5rpx; color: #7c857f; font-size: 20rpx; }
+.family-wish-count { color: #a64538; font-size: 21rpx; font-weight: 800; }
+.family-feed-empty { padding: 30rpx 24rpx 26rpx; text-align: left; }
+.family-feed-empty text { display: block; text-align: left; }
+.family-feed-empty text:first-child { color: #334038; font-size: 25rpx; font-weight: 800; }
+.family-feed-empty text:last-child { margin-top: 7rpx; color: #7c857f; font-size: 20rpx; }
+.family-cooked-list { padding: 8rpx 22rpx; border-top: 1rpx solid #ebeeeb; background: #f8fbf7; }
+.family-cooked-row { min-height: 58rpx; display: grid; grid-template-columns: 34rpx minmax(0,1fr) auto; align-items: center; gap: 10rpx; color: #56625a; font-size: 20rpx; text-align: left; }
+.family-cooked-row > text:last-child { color: #929a94; }
+.family-cooked-icon { width: 30rpx; height: 30rpx; border-radius: 50%; color: #fff; background: #5e996c; font-size: 17rpx; line-height: 30rpx; text-align: center; }
+.family-feed-action { min-height: 72rpx; display: flex; align-items: center; justify-content: center; gap: 8rpx; border-top: 1rpx solid #ebeeeb; color: #176b35; font-size: 23rpx; font-weight: 800; }
+.family-feed-action text { font-size: 31rpx; font-weight: 400; }
+.family-feed-action image { width: 27rpx; height: 27rpx; filter: brightness(0) saturate(100%) invert(29%) sepia(57%) saturate(814%) hue-rotate(91deg) brightness(83%); }
 
 .recipes-block {
   padding-bottom: 18rpx;

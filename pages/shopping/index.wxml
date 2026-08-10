@@ -2,7 +2,17 @@
   <view class="shopping-hero" style="padding-top: {{headerPaddingTop}}px;">
     <image class="shopping-hero-bg" src="/assets/backgrounds/shopping-header.jpg" mode="aspectFill" />
     <view class="shopping-hero-content">
-      <page-heading title="采购清单" subtitle="按库存差额生成，买完自动入库。" action-label="重新生成" action-variant="text" show-illustration="{{false}}" bind:action="regenerate" />
+      <page-heading title="采购清单" subtitle="按缺口采购，勾选后入库。" action-icon="refresh" action-aria-label="重新生成采购清单" action-variant="text" show-illustration="{{false}}" bind:action="regenerate" />
+      <view class="shopping-shortcuts">
+        <view class="receipt-shortcut" bindtap="openAddShopping" hover-class="receipt-shortcut-hover">
+          <image class="shortcut-icon" src="/assets/icons/plus.svg" mode="aspectFit" />
+          <text class="receipt-shortcut-title">添加</text>
+        </view>
+        <view class="receipt-shortcut save-shortcut" bindtap="saveShoppingToLocal" hover-class="receipt-shortcut-hover">
+          <image class="shortcut-icon" src="/assets/icons/download.svg" mode="aspectFit" />
+          <text class="receipt-shortcut-title">保存图片</text>
+        </view>
+      </view>
     </view>
   </view>
 
@@ -10,9 +20,10 @@
     <view wx:for="{{groups}}" wx:key="id" class="shopping-group">
       <view class="group-head"><view class="group-name"><text class="group-emoji">{{item.emoji}}</text><text>{{item.label}}</text></view><text class="group-count">{{item.items.length}} 项</text></view>
       <view class="group-items">
-        <view wx:for="{{item.items}}" wx:key="id" class="shopping-row {{item.checked ? 'checked' : ''}}" data-id="{{item.id}}" bindtap="toggleShopping" hover-class="row-hover">
-          <view class="check-control">{{item.checked ? '✓' : ''}}</view>
-          <text class="item-name">{{item.name}}</text>
+        <view wx:for="{{item.items}}" wx:key="id" class="shopping-row {{item.checked ? 'checked' : ''}}">
+          <view class="check-control" data-id="{{item.id}}" catchtap="toggleShopping">{{item.checked ? '✓' : ''}}</view>
+          <view class="shopping-food-marker"><image wx:if="{{item.iconPath}}" src="{{item.iconPath}}" mode="aspectFit" /><text wx:else>{{item.categoryEmoji}}</text></view>
+          <view class="shopping-item-copy" data-id="{{item.id}}" bindtap="openEditShopping" hover-class="row-hover"><text class="item-name">{{item.name}}</text><image class="item-edit-icon" src="/assets/icons/edit.svg" mode="aspectFit" /></view>
           <text class="item-value">{{item.amountText}}</text>
         </view>
       </view>
@@ -26,5 +37,29 @@
     <view class="secondary-control empty-action" bindtap="goRecipes">去选菜</view>
   </view>
 
-  <view wx:if="{{groups.length}}" class="primary-control purchase-control" bindtap="completePurchase">{{metrics.purchased ? '已购入 ' + metrics.purchased + ' 项，确认入库' : '勾选已购食材后入库'}}</view>
+  <view wx:if="{{groups.length}}" class="primary-control purchase-control" bindtap="completePurchase">{{metrics.purchased ? '入库（' + metrics.purchased + '）' : '勾选后入库'}}</view>
+</view>
+
+<canvas canvas-id="shoppingPosterCanvas" class="shopping-poster-canvas" style="width: 750px; height: {{shoppingPosterHeight}}px;"></canvas>
+
+<view wx:if="{{shoppingModalOpen}}" class="modal-mask" bindtap="closeShoppingModal">
+  <view class="shopping-modal" catchtap="noop">
+    <view class="modal-head"><text>{{editingShoppingId ? '修改采购项' : '添加采购项'}}</text><view class="close-control" aria-label="关闭" bindtap="closeShoppingModal"><image src="/assets/icons/close.svg" mode="aspectFit" /></view></view>
+    <input class="field" placeholder="要买什么" maxlength="20" value="{{shoppingForm.name}}" data-field="name" bindinput="inputShoppingForm" />
+    <view class="form-row"><input class="quantity-field" type="digit" value="{{shoppingForm.quantity}}" data-field="quantity" bindinput="inputShoppingForm" /><picker class="unit-picker" range="{{unitOptions}}" bindchange="pickShoppingUnit"><view>{{shoppingForm.unit}} ›</view></picker></view>
+    <picker range="{{categoryOptions}}" range-key="label" bindchange="pickShoppingCategory"><view class="field picker-field">{{shoppingCategoryLabel}} ›</view></picker>
+    <view class="modal-actions"><view wx:if="{{editingShoppingId}}" class="danger-control" bindtap="deleteShopping">移除</view><view class="primary-control" bindtap="saveShopping">{{editingShoppingId ? '保存修改' : '加入清单'}}</view></view>
+  </view>
+</view>
+
+<view wx:if="{{purchaseModalOpen}}" class="modal-mask" bindtap="closePurchaseModal">
+  <view class="shopping-modal" catchtap="noop">
+    <view class="modal-head"><text>易腐食材按新批次入库</text><view class="close-control" aria-label="关闭" bindtap="closePurchaseModal"><image src="/assets/icons/close.svg" mode="aspectFit" /></view></view>
+    <text class="purchase-hint">可为本次勾选的蔬菜、水果、肉蛋奶和水产设置同一个到期日；不确定可以暂不填写，之后在库存中单独修改。</text>
+    <view class="date-row">
+      <picker class="date-picker" mode="date" start="2020-01-01" end="{{purchaseDateMaximum}}" value="{{purchaseExpireDate}}" bindchange="pickPurchaseExpireDate"><view class="field picker-field">{{purchaseExpireDate || '选择到期日期（可选）'}} ›</view></picker>
+      <view wx:if="{{purchaseExpireDate}}" class="clear-date" bindtap="clearPurchaseExpireDate">清除</view>
+    </view>
+    <view class="modal-actions"><view class="secondary-control" bindtap="closePurchaseModal">取消</view><view class="primary-control" bindtap="finishPurchase">确认入库</view></view>
+  </view>
 </view>

@@ -1,5 +1,5 @@
-const config = {
-  apiBaseUrl: 'http://127.0.0.1:3100/api/v1',
-}
+const { apiBaseUrl } = require('./local-config')
+
+const config = { apiBaseUrl }
 
 module.exports = config

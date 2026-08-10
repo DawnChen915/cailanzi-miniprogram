@@ -2,34 +2,26 @@
   <view class="profile-hero" style="padding-top: {{headerPaddingTop}}px;">
     <image class="profile-hero-bg" src="/assets/backgrounds/profile-header.jpg" mode="aspectFill" />
     <view class="profile-head">
-      <button class="avatar-button" open-type="chooseAvatar" bindchooseavatar="chooseAvatar">
+      <button class="avatar-button" aria-label="编辑头像" open-type="chooseAvatar" bindchooseavatar="chooseAvatar">
         <image wx:if="{{draftAvatarUrl}}" class="avatar-image" src="{{draftAvatarUrl}}" mode="aspectFill" />
         <text wx:else class="avatar-fallback">{{avatarText}}</text>
-        <text class="avatar-edit">编辑</text>
+        <view class="avatar-edit"><image src="/assets/icons/edit.svg" mode="aspectFit" /></view>
       </button>
       <view class="profile-copy">
-        <input class="profile-name" type="nickname" maxlength="20" value="{{draftNickname}}" placeholder="填写你的昵称" bindinput="inputNickname" />
+        <input class="profile-name" type="nickname" maxlength="20" value="{{draftNickname}}" placeholder="填写你的昵称" bindinput="inputNickname" bindblur="finishNicknameEdit" />
         <view class="role-line"><text class="role-badge {{user.role === 'admin' ? 'admin' : ''}}">{{user.roleLabel || '微信用户'}}</text><text class="role-copy">{{roleDescription}}</text></view>
       </view>
     </view>
   </view>
 
-  <view class="surface account-card">
-    <view class="account-status">
-      <view class="sync-title-row"><view class="sync-dot {{authState}}"></view><text class="setting-title">{{authTitle}}</text></view>
-      <text class="setting-copy">{{authDetail}}</text>
-    </view>
-    <view wx:if="{{authState === 'offline'}}" class="secondary-control account-action" bindtap="retryLogin">重新登录</view>
-    <view wx:elif="{{authState !== 'disabled'}}" class="primary-control account-action {{savingProfile ? 'saving' : ''}}" bindtap="saveProfile">{{savingProfile ? '正在保存' : '保存头像和昵称'}}</view>
+  <view class="surface family-card" bindtap="goFamily" hover-class="setting-hover">
+    <view class="family-card-icon"><image src="/assets/icons/family.svg" mode="aspectFit" /></view><view class="family-card-copy"><text class="setting-title">{{householdTitle}}</text><text class="setting-copy">{{householdDetail}}</text></view><image class="chevron-icon" src="/assets/icons/chevron-right.svg" mode="aspectFit" />
   </view>
 
   <view class="surface settings-card">
-    <view class="sync-setting" bindtap="syncNow" hover-class="setting-hover">
-      <view class="sync-title-row"><view class="sync-dot {{syncState}}"></view><text class="setting-title">{{syncTitle}}</text></view>
-      <text class="setting-copy">{{syncDetail}}</text>
-    </view>
-    <view class="setting-row"><text class="setting-title">本地缓存</text><text class="setting-copy">断网时仍可管理库存，联网后自动同步</text></view>
-    <view class="reset-row" bindtap="resetData" hover-class="setting-hover"><text>清空厨房数据</text><text class="chevron">›</text></view>
+    <view class="setting-row reminder-entry" bindtap="goReminders" hover-class="setting-hover"><view class="setting-icon"><image src="/assets/icons/clock.svg" mode="aspectFit" /></view><view><text class="setting-title">临期提醒</text><text class="setting-copy">集中提醒即将到期食材</text></view><image class="chevron-icon" src="/assets/icons/chevron-right.svg" mode="aspectFit" /></view>
+    <view class="setting-row reminder-entry" bindtap="goPreferences" hover-class="setting-hover"><view class="setting-icon"><image src="/assets/icons/sliders.svg" mode="aspectFit" /></view><view><text class="setting-title">推荐偏好</text><text class="setting-copy">忌口、时长与推荐管理</text></view><image class="chevron-icon" src="/assets/icons/chevron-right.svg" mode="aspectFit" /></view>
+    <view class="reset-row" bindtap="resetData" hover-class="setting-hover"><text>清空厨房数据</text><image class="chevron-icon" src="/assets/icons/chevron-right.svg" mode="aspectFit" /></view>
   </view>
 
   <view class="app-info">

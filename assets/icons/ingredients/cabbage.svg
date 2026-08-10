@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>包菜</title>
+  <g stroke="#24563A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M32 10c5 0 8 3 9 7 6-1 11 4 10 10 5 3 5 10 1 14 1 7-5 12-11 11-4 6-13 6-17 0-7 1-12-5-11-11-5-4-4-12 2-15-1-7 6-11 12-9 1-4 3-7 5-7Z" fill="#81B86A"/><path d="M32 17v36M32 30l-10-7M32 39l12-9M32 46l-9 5" fill="none"/><circle cx="32" cy="34" r="11" fill="#CDE5B8" stroke="none" opacity=".24"/></g>
+</svg>

@@ -1,11 +1,18 @@
-<view class="card {{recipe.selected ? 'selected' : ''}}">
+<view class="card {{featured ? 'featured' : ''}} {{recipe.selected ? 'selected' : ''}}">
   <view class="detail-area" bindtap="openDetail" hover-class="detail-hover">
-    <view class="recipe-badge"><text>{{recipe.mark}}</text><text wx:if="{{recipe.selected}}" class="selected-mark">✓</text></view>
+    <view class="recipe-media">
+      <image wx:if="{{imageSource}}" class="recipe-photo" src="{{imageSource}}" mode="aspectFill" lazy-load="{{!featured}}" binderror="handleImageError" />
+      <image wx:else class="recipe-photo" src="{{recipe.coverPath}}" mode="aspectFill" lazy-load="{{!featured}}" />
+      <view class="media-shade"></view>
+      <text wx:if="{{featured}}" class="chef-mark">主厨推荐</text>
+      <text wx:if="{{recipe.custom}}" class="custom-mark">私房菜</text>
+    </view>
     <view class="copy">
-      <text class="name">{{recipe.name}}</text>
-      <text class="meta">{{recipe.time}} 分钟 · {{recipe.percentage}}% 食材齐全</text>
+      <view class="dish-heading"><text class="name">{{recipe.name}}</text><text class="readiness {{recipe.ready ? 'ready' : ''}}">{{recipe.ready ? '食材齐全' : '尚缺 ' + recipe.missingCount + ' 样'}}</text></view>
+      <view class="calorie-row"><image src="/assets/icons/flame.svg" mode="aspectFit" /><text>{{recipe.calorieText}}</text><text class="meta-divider">·</text><text>{{recipe.ready ? '今晚可做' : '可加入采购清单'}}</text></view>
       <text class="missing">{{recipe.missingText}}</text>
     </view>
   </view>
-  <view class="select-control {{recipe.selected ? 'selected' : ''}}" bindtap="toggleSelected" hover-class="select-hover">{{recipe.selected ? '已选择' : '选择这道菜'}}</view>
+  <view class="wish-control {{recipe.wantedByMe ? 'active' : ''}}" role="button" aria-label="{{recipe.wantedByMe ? '取消想吃' : '标记想吃'}}" catchtap="toggleWish" hover-class="select-hover"><image src="/assets/icons/heart.svg" mode="aspectFit" /><text wx:if="{{recipe.wishCount}}" class="wish-count">{{recipe.wishCount}}</text></view>
+  <view class="select-control {{recipe.selected ? 'selected' : ''}}" role="button" aria-label="{{recipe.selected ? '移出今晚菜单' : '加入今晚菜单'}}" catchtap="toggleSelected" hover-class="select-hover"><image src="/assets/icons/{{recipe.selected ? 'check' : 'plus'}}.svg" mode="aspectFit" /></view>
 </view>

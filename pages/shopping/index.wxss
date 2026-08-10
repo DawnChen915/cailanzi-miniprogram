@@ -5,7 +5,7 @@
 .shopping-hero {
   position: relative;
   margin: 0 -30rpx;
-  padding: 0 30rpx 42rpx;
+  padding: 0 30rpx 30rpx;
   overflow: hidden;
   background: #f8faf7;
 }
@@ -19,11 +19,58 @@
   height: 100%;
   display: block;
   pointer-events: none;
+  opacity: 0.76;
 }
 
 .shopping-hero-content {
   position: relative;
   z-index: 1;
+}
+
+.receipt-shortcut {
+  width: 100%;
+  min-height: 76rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: row;
+  gap: 12rpx;
+  margin-top: 18rpx;
+  padding: 0 20rpx;
+  border: 1rpx solid rgba(23, 107, 53, 0.18);
+  border-radius: 24rpx;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 14rpx 34rpx rgba(22, 68, 39, 0.08);
+}
+
+.receipt-shortcut-hover {
+  opacity: 0.76;
+}
+
+.receipt-shortcut-title,
+.receipt-shortcut-copy {
+  display: block;
+  text-align: left;
+}
+
+.receipt-shortcut-title {
+  color: #176b35;
+  font-size: 24rpx;
+  line-height: 1.2;
+  font-weight: 800;
+}
+
+.shortcut-icon {
+  width: 29rpx;
+  height: 29rpx;
+  display: block;
+  filter: brightness(0) saturate(100%) invert(29%) sepia(57%) saturate(814%) hue-rotate(91deg) brightness(83%);
+}
+
+.receipt-shortcut-copy {
+  color: #6a746d;
+  font-size: 22rpx;
+  line-height: 1.35;
 }
 
 .shopping-groups {
@@ -76,14 +123,32 @@
 
 .shopping-row {
   width: 100%;
-  min-height: 94rpx;
+  min-height: 88rpx;
   display: grid;
-  grid-template-columns: 34rpx minmax(0, 1fr) auto;
+  grid-template-columns: 34rpx 48rpx minmax(0, 1fr) auto;
   align-items: center;
   gap: 13rpx;
   padding: 0 22rpx 0 16rpx;
   border-top: 1rpx solid #e6ebe6;
   text-align: left;
+}
+
+.shopping-food-marker {
+  width: 48rpx;
+  height: 48rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14rpx;
+  background: #edf4ed;
+  font-size: 26rpx;
+  line-height: 1;
+}
+
+.shopping-food-marker image {
+  width: 40rpx;
+  height: 40rpx;
+  display: block;
 }
 
 .row-hover { background: #f7faf7; }
@@ -184,4 +249,153 @@
 .empty-action {
   width: 240rpx;
   margin-top: 28rpx;
+}
+.shopping-shortcuts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14rpx;
+}
+
+.save-shortcut {
+  grid-column: auto;
+}
+
+.shopping-poster-canvas {
+  position: fixed;
+  z-index: 0;
+  top: 0;
+  left: -10000px;
+  pointer-events: none;
+}
+
+.shopping-item-copy {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9rpx;
+}
+
+.item-edit-icon {
+  width: 23rpx;
+  height: 23rpx;
+  display: block;
+  flex: 0 0 23rpx;
+  opacity: 0.48;
+  filter: brightness(0) saturate(100%) invert(29%) sepia(57%) saturate(814%) hue-rotate(91deg) brightness(83%);
+}
+
+.modal-mask {
+  position: fixed;
+  z-index: 80;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(20, 31, 23, 0.46);
+}
+
+.shopping-modal {
+  width: 100%;
+  padding: 30rpx 30rpx calc(30rpx + env(safe-area-inset-bottom));
+  border-radius: 30rpx 30rpx 0 0;
+  background: #fff;
+}
+
+.purchase-hint {
+  display: block;
+  margin-bottom: 22rpx;
+  color: #6f7972;
+  font-size: 23rpx;
+  line-height: 1.6;
+}
+
+.modal-head,
+.modal-actions,
+.form-row,
+.date-row {
+  display: flex;
+  align-items: center;
+}
+
+.modal-head {
+  justify-content: space-between;
+  margin-bottom: 24rpx;
+  color: #1f2822;
+  font-size: 32rpx;
+  font-weight: 800;
+}
+
+.close-control {
+  width: 72rpx;
+  height: 72rpx;
+  color: #6f7972;
+  font-size: 40rpx;
+  line-height: 54rpx;
+  text-align: center;
+}
+
+.close-control image {
+  width: 27rpx;
+  height: 27rpx;
+  display: block;
+  margin: auto;
+  opacity: 0.68;
+}
+
+.close-control {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.field,
+.quantity-field,
+.unit-picker {
+  min-height: 82rpx;
+  box-sizing: border-box;
+  margin-bottom: 16rpx;
+  padding: 0 20rpx;
+  border: 1rpx solid #dce4dd;
+  border-radius: 16rpx;
+  background: #fbfdfb;
+  font-size: 25rpx;
+  line-height: 82rpx;
+}
+
+.form-row {
+  gap: 12rpx;
+}
+
+.quantity-field {
+  min-width: 0;
+  flex: 1;
+}
+
+.unit-picker {
+  width: 180rpx;
+}
+
+.date-picker {
+  min-width: 0;
+  flex: 1;
+}
+
+.clear-date {
+  margin: 0 0 16rpx 14rpx;
+  color: #b44a40;
+  font-size: 23rpx;
+}
+
+.modal-actions {
+  gap: 14rpx;
+  margin-top: 18rpx;
+}
+
+.modal-actions .primary-control,
+.modal-actions .secondary-control,
+.modal-actions .danger-control {
+  min-width: 0;
+  flex: 1;
 }

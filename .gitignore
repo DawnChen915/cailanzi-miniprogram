@@ -1,1 +1,8 @@
 cloudfunctions/*/node_modules/
+scripts/iconfont-converter/node_modules/
+tmp/imagegen/
+output/imagegen/
+.env
+.env.*
+!.env.example
+utils/local-config.js

@@ -6,13 +6,50 @@ const db = cloud.database()
 const command = db.command
 const states = db.collection('kitchen_states')
 const recipeCollection = db.collection('recipes')
+const customRecipeCollection = db.collection('custom_recipes')
+const householdRecipeImageCollection = db.collection('recipe_household_images')
 const users = db.collection('users')
+const householdMembers = db.collection('household_members')
+const operations = db.collection('kitchen_operations')
+const operationLogs = db.collection('operation_logs')
+const mealWishes = db.collection('meal_wishes')
 
 const USER_PERMISSIONS = ['kitchen:read', 'kitchen:write']
 
-const VALID_CATEGORIES = ['vegetable', 'meat', 'dairy', 'staple', 'seasoning', 'aquatic', 'other']
+const VALID_CATEGORIES = ['vegetable', 'fruit', 'meat', 'dairy', 'staple', 'seasoning', 'herb', 'aquatic', 'other']
 const VALID_UNITS = ['克', '千克', '斤', '毫升', '升', '个', '根', '颗', '盒', '瓶']
 const VALID_LOCATIONS = ['fridge', 'freezer', 'room']
+const RECEIPT_SCAN_DAILY_LIMIT = 30
+const PERISHABLE_CATEGORIES = ['vegetable', 'fruit', 'meat', 'dairy', 'aquatic']
+// Mirrors the client-side estimates so cloud shortage checks and deductions produce identical results.
+const INGREDIENT_UNIT_PROFILES = {
+  tomato: { names: ['西红柿', '番茄'], countUnit: '个', gramsPerUnit: 200 },
+  potato: { names: ['土豆'], countUnit: '个', gramsPerUnit: 200 },
+  onion: { names: ['洋葱'], countUnit: '个', gramsPerUnit: 250 },
+  pepper: { names: ['青椒', '青红椒', '彩椒'], countUnit: '个', gramsPerUnit: 120 },
+  carrot: { names: ['胡萝卜'], countUnit: '根', gramsPerUnit: 150 },
+  cucumber: { names: ['黄瓜'], countUnit: '根', gramsPerUnit: 200 },
+  eggplant: { names: ['茄子'], countUnit: '根', gramsPerUnit: 300 },
+  zucchini: { names: ['西葫芦'], countUnit: '根', gramsPerUnit: 300 },
+  'bitter-melon': { names: ['苦瓜'], countUnit: '根', gramsPerUnit: 300 },
+  corn: { names: ['玉米'], countUnit: '根', gramsPerUnit: 250 },
+}
+const INGREDIENT_PROFILE_ID_BY_NAME = Object.entries(INGREDIENT_UNIT_PROFILES).reduce((result, [ingredientId, profile]) => {
+  profile.names.forEach((name) => { result[name] = ingredientId })
+  return result
+}, {})
+const RECEIPT_SKIP_WORDS = ['合计', '小计', '实付', '实收', '应付', '应收', '找零', '优惠', '折扣', '折让', '会员', '积分', '支付', '付款', '微信', '支付宝', '现金', '银行卡', '流水', '单号', '门店', '地址', '电话', '收银', '欢迎', '发票', '税', '日期', '时间', '原价', '售价', '商品', '品名', '数量', '件数', '单价', '金额', '总价', '条码', '编码', '规格', '备注', '注信息']
+const CATEGORY_KEYWORDS = [
+  { category: 'herb', words: ['药材', '枸杞', '红枣', '党参', '黄芪', '当归', '莲子', '百合', '茯苓', '淮山', '陈皮', '甘草', '西洋参', '人参'] },
+  { category: 'fruit', words: ['水果', '苹果', '香蕉', '橙子', '橘子', '柑', '葡萄', '草莓', '蓝莓', '西瓜', '哈密瓜', '猕猴桃', '火龙果', '芒果', '菠萝', '凤梨', '桃', '梨', '柚子', '樱桃', '山竹', '荔枝', '龙眼', '鲜枣'] },
+  { category: 'other', words: ['豆腐', '花生', '紫菜', '啤酒', '可乐', '皮蛋'] },
+  { category: 'vegetable', words: ['菜', '葱', '姜', '蒜', '椒', '二荆条', '番茄', '西红柿', '土豆', '萝卜', '胡萝卜', '黄瓜', '白菜', '生菜', '菠菜', '油麦', '西兰花', '芹菜', '茄子', '蘑菇', '香菇', '花菇', '豆角', '豆芽', '洋葱', '冬瓜', '南瓜'] },
+  { category: 'meat', words: ['肉', '鸡', '鸭', '牛', '羊', '猪', '排骨', '火腿', '香肠', '培根', '五花', '里脊', '鸡翅', '鸡腿'] },
+  { category: 'dairy', words: ['蛋', '奶', '酸奶', '芝士', '奶酪', '黄油'] },
+  { category: 'staple', words: ['米', '面', '粉', '馒头', '面包', '饼', '粥', '燕麦', '玉米', '红薯', '紫薯'] },
+  { category: 'seasoning', words: ['盐', '糖', '酱', '醋', '油', '料酒', '蚝油', '味精', '鸡精', '胡椒', '花椒', '八角'] },
+  { category: 'aquatic', words: ['鱼', '虾', '蟹', '贝', '蛤', '鱿鱼', '带鱼', '鲫鱼', '鲈鱼'] },
+]
 
 function isMissingDocument(error) {
   return /does not exist|not exist|DATABASE_REQUEST_FAILED/i.test(error && (error.message || error.errMsg) || '')
@@ -83,6 +120,7 @@ function sanitizePantryItem(item, index) {
     category: VALID_CATEGORIES.includes(item && item.category) ? item.category : 'other',
     quantity: safeNumber(item && item.quantity),
     unit: VALID_UNITS.includes(item && item.unit) ? item.unit : '个',
+    unitWeight: safeNumber(item && item.unitWeight, 0, 10000),
     location: VALID_LOCATIONS.includes(item && item.location) ? item.location : 'fridge',
     expireDate: safeDate(item && item.expireDate),
     threshold: safeNumber(item && item.threshold),
@@ -114,6 +152,378 @@ function sanitizeState(input) {
   }
 }
 
+function sanitizePatch(input = {}) {
+  return {
+    pantryUpserts: Array.isArray(input.pantryUpserts) ? input.pantryUpserts.slice(0, 500).map(sanitizePantryItem) : [],
+    pantryDeletes: Array.isArray(input.pantryDeletes) ? input.pantryDeletes.slice(0, 500).map((id) => safeText(id, '', 120)).filter(Boolean) : [],
+    shoppingUpserts: Array.isArray(input.shoppingUpserts) ? input.shoppingUpserts.slice(0, 500).map(sanitizeShoppingItem) : [],
+    shoppingDeletes: Array.isArray(input.shoppingDeletes) ? input.shoppingDeletes.slice(0, 500).map((id) => safeText(id, '', 160)).filter(Boolean) : [],
+    ...(Object.prototype.hasOwnProperty.call(input, 'selectedIds') ? { selectedIds: Array.isArray(input.selectedIds) ? input.selectedIds.slice(0, 50).map((id) => safeText(id, '', 120)).filter(Boolean) : [] } : {}),
+    ...(Object.prototype.hasOwnProperty.call(input, 'servings') ? { servings: Math.min(8, Math.max(1, Math.round(safeNumber(input.servings, 2, 8)))) } : {}),
+  }
+}
+
+function applyPatchToState(input, patchInput) {
+  const state = sanitizeState(input)
+  const patch = sanitizePatch(patchInput)
+  const applyCollection = (items, upserts, deletes) => {
+    const map = new Map(items.map((item) => [item.id, item]))
+    deletes.forEach((id) => map.delete(id))
+    upserts.forEach((item) => map.set(item.id, item))
+    return Array.from(map.values())
+  }
+  state.pantry = applyCollection(state.pantry, patch.pantryUpserts, patch.pantryDeletes)
+  state.shopping = applyCollection(state.shopping, patch.shoppingUpserts, patch.shoppingDeletes)
+  if (Object.prototype.hasOwnProperty.call(patch, 'selectedIds')) state.selectedIds = patch.selectedIds
+  if (Object.prototype.hasOwnProperty.call(patch, 'servings')) state.servings = patch.servings
+  return sanitizeState(state)
+}
+
+function normalizeReceiptLine(line) {
+  return safeText(line, '', 120)
+    .replace(/[０-９Ａ-Ｚａ-ｚ]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0))
+    .replace(/[|｜]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function categoryFromName(name) {
+  const matched = CATEGORY_KEYWORDS.find((item) => item.words.some((word) => name.includes(word)))
+  return matched ? matched.category : 'other'
+}
+
+function defaultLocation(category) {
+  if (['meat', 'aquatic'].includes(category)) return 'freezer'
+  if (['seasoning', 'staple', 'herb'].includes(category)) return 'room'
+  return 'fridge'
+}
+
+function normalizeReceiptUnit(unit) {
+  const text = String(unit || '').toLowerCase()
+  if (['kg', '千克', '公斤'].includes(text)) return '千克'
+  if (['g', '克'].includes(text)) return '克'
+  if (['斤', '市斤'].includes(text)) return '斤'
+  if (['ml', '毫升'].includes(text)) return '毫升'
+  if (['l', '升'].includes(text)) return '升'
+  if (['盒', '瓶', '根', '颗', '个'].includes(text)) return text
+  if (['袋', '包', '枚', '只', '份', '罐', '听'].includes(text)) return '个'
+  return '个'
+}
+
+function isPackageReceiptUnit(unit) {
+  return ['袋', '包', '枚', '只', '份', '罐', '听'].includes(String(unit || '').toLowerCase())
+}
+
+function cleanReceiptName(name) {
+  return safeText(name, '', 30)
+    .replace(/[¥￥]\s*\d+(?:\.\d+)?/g, ' ')
+    .replace(/\d+(?:\.\d+)?\s*[元¥￥]$/g, ' ')
+    .replace(/\d+(?:\.\d+)?\s*$/g, ' ')
+    .replace(/^[\d\s*×xX.、-]+/, '')
+    .replace(/[\\/]\s*[A-Za-z]?\d{3,}.*$/, '')
+    .replace(/\s*[A-Za-z]?\d{5,}.*$/, '')
+    .replace(/[^\u4e00-\u9fa5A-Za-z0-9（）()·\-]/g, '')
+    .replace(/^(特价|散称|称重|促销|自营|精品|新鲜)/g, '')
+    .replace(/(特价|散称|称重|促销|自营|精品|新鲜)$/g, '')
+    .trim()
+    .slice(0, 20)
+}
+
+// Rejects totals, payment metadata, timestamps, barcodes and separator rows before candidate creation.
+function isReceiptMetadataLine(line) {
+  const text = normalizeReceiptLine(line)
+  if (!text) return true
+  if (RECEIPT_SKIP_WORDS.some((word) => text.includes(word))) return true
+  if (/^(?:[-_=*·.]{2,}|[A-Za-z]?\d{8,})$/.test(text)) return true
+  if (/^\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}/.test(text) || /^\d{1,2}:\d{2}/.test(text)) return true
+  if (/^\d{1,2}\/\d{4}-\d{1,2}-\d{1,2}/.test(text)) return true
+  return false
+}
+
+// Parses supermarket receipt columns such as "061535 0.544 7.19 3.91".
+function receiptTableQuantity(text) {
+  const normalized = normalizeReceiptLine(text)
+  if (RECEIPT_SKIP_WORDS.some((word) => word !== '原价' && normalized.includes(word))) return null
+  const codeMatch = normalized.match(/(\d{5,})\s+(.+)$/)
+  const valueText = codeMatch ? codeMatch[2] : normalized
+  const values = (valueText.match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(Number.isFinite)
+  if (!values.length) return null
+  let quantity = values[0]
+  let source = 'quantity-column'
+  if (!codeMatch) {
+    if (values.length < 3) return null
+    const price = values[values.length - 3]
+    quantity = values[values.length - 2]
+    const subtotal = values[values.length - 1]
+    const tolerance = Math.max(0.08, subtotal * 0.03)
+    if (Math.abs(price * quantity - subtotal) > tolerance) return null
+    source = 'price-row'
+  }
+  if (quantity <= 0 || quantity > 1000) return null
+  return {
+    quantity,
+    unit: Number.isInteger(quantity) ? '个' : '千克',
+    reviewTip: Number.isInteger(quantity)
+      ? `根据小票${source === 'price-row' ? '价格行' : '数量列'}推测为件数`
+      : `根据小票${source === 'price-row' ? '价格行' : '称重列'}推测为千克`,
+  }
+}
+
+// Extracts an inline product name before the barcode/product-code column.
+function receiptTableName(text) {
+  const normalized = normalizeReceiptLine(text)
+  const codeMatch = normalized.match(/^(.*?)\s*[A-Za-z]?\d{5,}\s+/)
+  return codeMatch ? cleanReceiptName(codeMatch[1]) : ''
+}
+
+// Builds an editable candidate from an inline or adjacent supermarket price-table row.
+function parseReceiptTableLine(line, index, fallbackName = '') {
+  const table = receiptTableQuantity(line)
+  const name = receiptTableName(line) || cleanReceiptName(fallbackName)
+  if (!table || !name || name.length < 2) return null
+  const category = categoryFromName(name)
+  return {
+    id: `receipt-table-${index}`,
+    rawText: normalizeReceiptLine(`${fallbackName} ${line}`),
+    name,
+    quantity: Math.round(table.quantity * 1000) / 1000,
+    unit: table.unit,
+    category,
+    location: defaultLocation(category),
+    threshold: 0,
+    checked: true,
+    confidence: 'medium',
+    reviewTip: table.reviewTip,
+  }
+}
+
+// Finds the nearest product-name row above a price row, skipping barcode and separator rows emitted by OCR.
+function receiptProductNameBefore(lines, priceIndex) {
+  for (let distance = 1; distance <= 4 && priceIndex - distance >= 0; distance += 1) {
+    const line = lines[priceIndex - distance]
+    if (isReceiptMetadataLine(line) || receiptTableQuantity(line)) continue
+    const name = receiptTableName(line) || cleanReceiptName(line)
+    if (name.length >= 2 && /[\u4e00-\u9fa5]/.test(name)) return line
+  }
+  return ''
+}
+
+// Chooses the likely product name when quantity/unit appears before or after the name.
+function nameAroundUnit(text, unitMatch) {
+  if (!unitMatch) return text.replace(/\d+(?:\.\d+)?/g, ' ')
+  const before = cleanReceiptName(text.slice(0, unitMatch.index))
+  if (before) return before
+  const afterStart = unitMatch.index + unitMatch[0].length
+  return cleanReceiptName(text.slice(afterStart))
+}
+
+// Extracts count-style receipt quantities such as "2x 鸡蛋" or "鸡蛋 x2".
+function countFromReceiptLine(text) {
+  const suffix = text.match(/[xX×]\s*(\d+(?:\.\d+)?)/)
+  if (suffix) return { quantity: Number(suffix[1]), match: suffix }
+  const prefix = text.match(/(?:^|\s)(\d+(?:\.\d+)?)\s*[xX×]/)
+  if (prefix) return { quantity: Number(prefix[1]), match: prefix }
+  return null
+}
+
+function nameAroundCount(text, countMatch) {
+  if (!countMatch) return nameAroundUnit(text, null)
+  const before = cleanReceiptName(text.slice(0, countMatch.index))
+  const after = cleanReceiptName(text.slice(countMatch.index + countMatch[0].length))
+  return before || after
+}
+
+function chineseWeightFromReceiptLine(text) {
+  const match = text.match(/(半|一|二|两|三)\s*(市斤|斤)/)
+  if (!match) return null
+  const quantityMap = { 半: 0.5, 一: 1, 二: 2, 两: 2, 三: 3 }
+  return { quantity: quantityMap[match[1]], unit: '斤', match }
+}
+
+// Parses one OCR text line into an editable pantry candidate when it looks like a receipt item.
+function parseReceiptLine(line, index) {
+  const text = normalizeReceiptLine(line)
+  if (!text || text.length < 2) return null
+  if (isReceiptMetadataLine(text)) return null
+
+  const unitMatch = text.match(/(\d+(?:\.\d+)?)\s*(kg|KG|Kg|千克|公斤|市斤|斤|g|G|克|ml|ML|Ml|毫升|L|l|升|盒|瓶|根|颗|个|袋|包|枚|只|份|罐|听)/)
+  const chineseWeightMatch = chineseWeightFromReceiptLine(text)
+  const countMatch = countFromReceiptLine(text)
+  const name = cleanReceiptName(unitMatch ? nameAroundUnit(text, unitMatch) : (chineseWeightMatch ? nameAroundUnit(text, chineseWeightMatch.match) : nameAroundCount(text, countMatch && countMatch.match)))
+  if (!name || name.length < 2) return null
+
+  const quantity = unitMatch ? Number(unitMatch[1]) : (chineseWeightMatch ? chineseWeightMatch.quantity : (countMatch ? countMatch.quantity : 1))
+  const unit = unitMatch ? normalizeReceiptUnit(unitMatch[2]) : (chineseWeightMatch ? chineseWeightMatch.unit : '个')
+  const packageUnit = unitMatch && isPackageReceiptUnit(unitMatch[2])
+  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 100000) return null
+  const category = categoryFromName(name)
+
+  return {
+    id: `receipt-${index}`,
+    rawText: text,
+    name,
+    quantity: Math.round(quantity * 1000) / 1000,
+    unit,
+    category,
+    location: defaultLocation(category),
+    threshold: 0,
+    checked: Boolean(unitMatch || chineseWeightMatch || countMatch),
+    confidence: unitMatch || chineseWeightMatch || countMatch ? (packageUnit ? 'low' : 'high') : 'low',
+    reviewTip: packageUnit ? '包装单位，建议确认重量' : '',
+  }
+}
+
+// Extracts OCR text lines from several known WeChat/Tencent OCR response shapes.
+function extractOcrLines(result) {
+  const lines = []
+  const visited = new Set()
+
+  function pushText(value) {
+    const line = normalizeReceiptLine(value)
+    if (!line || visited.has(line)) return
+    visited.add(line)
+    lines.push(line)
+  }
+
+  function walk(value, depth = 0) {
+    if (!value || depth > 4 || lines.length >= 160) return
+    if (typeof value === 'string') {
+      pushText(value)
+      return
+    }
+    if (Array.isArray(value)) {
+      value.forEach((item) => walk(item, depth + 1))
+      return
+    }
+    if (typeof value !== 'object') return
+
+    const text = value.text || value.itemstring || value.itemString || value.words || value.Words || value.content || value.Content || value.Text || value.detectedText || value.DetectedText
+    if (text) pushText(text)
+
+    ;['items', 'Items', 'words_result', 'WordsResult', 'textDetections', 'TextDetections', 'detections', 'Detections', 'result', 'Result', 'data', 'Data'].forEach((key) => {
+      if (value[key]) walk(value[key], depth + 1)
+    })
+  }
+
+  walk(result)
+  return lines.filter((line) => !/^(ok|0|success)$/i.test(line)).slice(0, 120)
+}
+
+// Builds candidate items from single lines and adjacent line pairs, then de-duplicates them.
+function buildReceiptCandidates(lines) {
+  const seen = new Set()
+  const candidates = []
+
+  function addCandidate(item) {
+    if (!item) return
+    const key = `${item.name}:${item.quantity}:${item.unit}`
+    if (seen.has(key)) return
+    const sameNameIndex = candidates.findIndex((candidate) => candidate.name === item.name)
+    if (sameNameIndex >= 0 && candidates[sameNameIndex].confidence !== 'low' && item.confidence === 'low') return
+    if (sameNameIndex >= 0 && candidates[sameNameIndex].confidence === 'low' && item.confidence !== 'low') {
+      seen.delete(`${candidates[sameNameIndex].name}:${candidates[sameNameIndex].quantity}:${candidates[sameNameIndex].unit}`)
+      candidates.splice(sameNameIndex, 1)
+    }
+    seen.add(key)
+    candidates.push({ ...item, id: `receipt-${candidates.length}` })
+  }
+
+  lines.forEach((line, index) => {
+    addCandidate(parseReceiptTableLine(line, `inline-${index}`))
+    const fallbackName = receiptProductNameBefore(lines, index)
+    if (fallbackName) addCandidate(parseReceiptTableLine(line, `table-pair-${index}`, fallbackName))
+  })
+  lines.forEach((line, index) => addCandidate(parseReceiptLine(line, index)))
+  lines.forEach((line, index) => {
+    const next = lines[index + 1]
+    if (!next) return
+    const firstHasName = /[\u4e00-\u9fa5A-Za-z]/.test(line)
+    const secondHasQuantity = /\d+(?:\.\d+)?\s*(kg|KG|Kg|千克|公斤|市斤|斤|g|G|克|ml|ML|Ml|毫升|L|l|升|盒|瓶|根|颗|个|袋|包|枚|只|份|罐|听)/.test(next) || Boolean(chineseWeightFromReceiptLine(next))
+    if (firstHasName && secondHasQuantity) addCandidate(parseReceiptLine(`${line} ${next}`, `pair-${index}`))
+  })
+
+  return candidates.slice(0, 30)
+}
+
+async function deleteReceiptFile(fileID) {
+  if (!fileID) return
+  try {
+    await cloud.deleteFile({ fileList: [fileID] })
+  } catch (error) {
+    console.warn('delete receipt image failed', error)
+  }
+}
+
+// Detects the uploaded receipt image MIME type from bytes instead of trusting the file name.
+function receiptImageContentType(buffer) {
+  if (buffer && buffer.length >= 4 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return 'image/png'
+  if (buffer && buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg'
+  return ''
+}
+
+function todayInChina() {
+  return new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10)
+}
+
+// Limits paid OCR usage per user while keeping local line-debug calls free.
+async function assertReceiptScanQuota(openId) {
+  const today = todayInChina()
+  const user = (await users.doc(openId).get()).data || {}
+  const used = user.receiptScanDate === today ? Number(user.receiptScanCount || 0) : 0
+  if (used >= RECEIPT_SCAN_DAILY_LIMIT) throw new Error('今日小票识别次数已达上限，明天再试')
+  await users.doc(openId).update({
+    data: {
+      receiptScanDate: today,
+      receiptScanCount: user.receiptScanDate === today ? command.inc(1) : 1,
+      receiptScanLastAt: db.serverDate(),
+    },
+  })
+  return { used: used + 1, limit: RECEIPT_SCAN_DAILY_LIMIT }
+}
+
+async function scanReceipt(openId, event) {
+  let lines = Array.isArray(event.lines) ? event.lines.map(normalizeReceiptLine).filter(Boolean).slice(0, 120) : []
+  let uploadedFileID = ''
+  let quota = null
+  if (!lines.length) {
+    const fileID = safeText(event.fileID, '', 240)
+    if (!fileID || !fileID.startsWith('cloud://')) throw new Error('请先上传小票图片')
+    uploadedFileID = fileID
+    try {
+      if (!cloud.openapi || !cloud.openapi.ocr || !cloud.openapi.ocr.printedText) throw new Error('当前云环境未开启 OCR 云调用')
+      const file = await cloud.downloadFile({ fileID })
+      const buffer = file && file.fileContent
+      if (!buffer || !Buffer.isBuffer(buffer)) throw new Error('小票图片读取失败')
+      if (buffer.length > 2 * 1024 * 1024) throw new Error('图片过大，请重新拍照或压缩后上传')
+      const contentType = receiptImageContentType(buffer)
+      if (!contentType) throw new Error('暂只支持 JPG 或 PNG 小票图片')
+      quota = await assertReceiptScanQuota(openId)
+      const ocrResult = await cloud.openapi.ocr.printedText({
+        type: 'photo',
+        img: {
+          contentType,
+          value: buffer,
+        },
+      })
+      lines = extractOcrLines(ocrResult)
+    } finally {
+      await deleteReceiptFile(uploadedFileID)
+    }
+  }
+
+  const candidates = buildReceiptCandidates(lines)
+
+  return {
+    lines,
+    candidates,
+    debug: {
+      lineCount: lines.length,
+      candidateCount: candidates.length,
+      quota,
+    },
+  }
+}
+
 function base(quantity, unit) {
   if (unit === '千克' || unit === '升') return quantity * 1000
   if (unit === '斤') return quantity * 500
@@ -131,13 +541,122 @@ function convert(quantity, from, to) {
   return base(quantity, from) / (to === '千克' || to === '升' ? 1000 : to === '斤' ? 500 : 1)
 }
 
-function pantryAmount(pantry, ingredientId, unit) {
-  return pantry
-    .filter((item) => !isExpired(item) && item.ingredientId === ingredientId && dimension(item.unit) === dimension(unit))
-    .reduce((sum, item) => sum + convert(item.quantity, item.unit, unit), 0)
+function ingredientUnitProfile(ingredientId) {
+  return INGREDIENT_UNIT_PROFILES[ingredientId] || null
 }
 
-async function listRecipes() {
+function canonicalIngredientIdForItem(item) {
+  const normalizedName = String(item && item.name || '').trim().replace(/\s+/g, '')
+  return INGREDIENT_PROFILE_ID_BY_NAME[normalizedName] || safeText(item && item.ingredientId, '', 120)
+}
+
+function ingredientUnitsCompatible(ingredientId, leftUnit, rightUnit) {
+  if (dimension(leftUnit) === dimension(rightUnit)) return true
+  const profile = ingredientUnitProfile(ingredientId)
+  if (!profile) return false
+  return (leftUnit === profile.countUnit && dimension(rightUnit) === 'mass')
+    || (rightUnit === profile.countUnit && dimension(leftUnit) === 'mass')
+}
+
+function effectiveUnitWeight(ingredientId, unit, override = 0) {
+  const profile = ingredientUnitProfile(ingredientId)
+  if (!profile || profile.countUnit !== unit) return 0
+  const customWeight = Number(override)
+  return Number.isFinite(customWeight) && customWeight > 0 ? Math.min(10000, customWeight) : profile.gramsPerUnit
+}
+
+// Converts supported count units through the same ingredient-specific estimates used by the client.
+function convertIngredientQuantity(quantity, from, to, ingredientId, unitWeight = 0) {
+  if (dimension(from) === dimension(to)) return convert(quantity, from, to)
+  const profile = ingredientUnitProfile(ingredientId)
+  if (!profile) return NaN
+  const gramsPerUnit = effectiveUnitWeight(ingredientId, profile.countUnit, unitWeight)
+  if (from === profile.countUnit && dimension(to) === 'mass') return convert(Number(quantity) * gramsPerUnit, '克', to)
+  if (dimension(from) === 'mass' && to === profile.countUnit) return base(quantity, from) / gramsPerUnit
+  return NaN
+}
+
+function pantryIngredientMatches(item, ingredientId) {
+  return item && (item.ingredientId === ingredientId || canonicalIngredientIdForItem(item) === ingredientId)
+}
+
+function defaultThreshold(unit) {
+  if (unit === '克' || unit === '毫升') return 100
+  if (unit === '千克' || unit === '斤' || unit === '升') return 0.2
+  return 1
+}
+
+function pantryAmount(pantry, ingredientId, unit) {
+  return pantry
+    .filter((item) => !isExpired(item) && pantryIngredientMatches(item, ingredientId))
+    .reduce((sum, item) => {
+      const converted = convertIngredientQuantity(item.quantity, item.unit, unit, ingredientId, item.unitWeight)
+      return sum + (Number.isFinite(converted) ? converted : 0)
+    }, 0)
+}
+
+function ingredientCalories(ingredient) {
+  if (!Array.isArray(ingredient)) return 0
+  const name = safeText(ingredient[1], '', 30)
+  const category = ingredient[2]
+  const quantity = safeNumber(ingredient[3], 0, 100000)
+  const unit = ingredient[4]
+  if (!quantity) return 0
+  if (['个', '根', '颗', '盒', '瓶'].includes(unit)) {
+    if (name.includes('蛋')) return quantity * 75
+    if (name.includes('玉米')) return quantity * 110
+    if (name.includes('牛奶') || name.includes('酸奶')) return quantity * 120
+    return quantity * (category === 'fruit' ? 70 : category === 'staple' ? 100 : 45)
+  }
+  const grams = quantity * (unit === '千克' || unit === '升' ? 1000 : unit === '斤' ? 500 : 1)
+  let density = 0.35
+  if (/油/.test(name)) density = 9
+  else if (/花生|芝麻|坚果/.test(name)) density = 6
+  else if (/糖|蜂蜜/.test(name)) density = 4
+  else if (/大米|面粉|面条|粉丝|燕麦|面包/.test(name)) density = 3.5
+  else if (/五花肉|香肠|腊肉|培根/.test(name)) density = 4
+  else if (/猪肉|牛肉|羊肉|排骨/.test(name)) density = 2.5
+  else if (/鸡|鸭/.test(name)) density = 2
+  else if (/蛋/.test(name)) density = 1.45
+  else if (/豆腐/.test(name)) density = 0.8
+  else if (/鱼|虾|蟹|贝/.test(name) || category === 'aquatic') density = 1.2
+  else if (category === 'dairy') density = 0.75
+  else if (category === 'staple') density = 1.1
+  else if (category === 'meat') density = 2.2
+  else if (category === 'seasoning') density = 0.5
+  return grams * density
+}
+
+// Supplies a rounded per-serving estimate when the public catalog has no curated calorie value.
+function recipeCalories(recipe) {
+  const curated = safeNumber(recipe.calories, 0, 5000)
+  if (curated > 0) return { calories: Math.round(curated), caloriesEstimated: false }
+  const total = (Array.isArray(recipe.ingredients) ? recipe.ingredients : []).reduce((sum, ingredient) => sum + ingredientCalories(ingredient), 0)
+  const perServing = total / Math.max(1, safeNumber(recipe.base, 2, 20))
+  return { calories: Math.max(10, Math.min(5000, Math.round(perServing / 10) * 10)), caloriesEstimated: true }
+}
+
+function publicRecipe(recipe, custom = false, householdImage = null) {
+  const calorieData = recipeCalories(recipe)
+  const catalogImageFileId = safeText(recipe.imageFileId, '', 300)
+  const householdImageFileId = safeText(householdImage && householdImage.imageFileId, '', 300)
+  return {
+    id: recipe._id,
+    name: recipe.name,
+    time: recipe.time,
+    ...calorieData,
+    imageFileId: householdImageFileId || catalogImageFileId,
+    catalogImageFileId,
+    hasHouseholdImage: Boolean(householdImageFileId),
+    theme: recipe.theme,
+    base: recipe.base,
+    ingredients: recipe.ingredients,
+    steps: Array.isArray(recipe.steps) ? recipe.steps : [],
+    custom,
+  }
+}
+
+async function listRecipes(householdId) {
   const pageSize = 100
   let offset = 0
   let data = []
@@ -153,20 +672,180 @@ async function listRecipes() {
     offset += pageSize
   } while (offset < 1000)
 
-  return data.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((recipe) => ({
-    id: recipe._id,
-    name: recipe.name,
-    time: recipe.time,
-    theme: recipe.theme,
-    base: recipe.base,
-    ingredients: recipe.ingredients,
-    steps: Array.isArray(recipe.steps) ? recipe.steps : [],
-  }))
+  const customResult = await customRecipeCollection.where({ householdId }).orderBy('updatedAt', 'desc').limit(100).get()
+  const householdImageResult = await householdRecipeImageCollection.where({ householdId }).limit(100).get()
+  const householdImages = new Map(householdImageResult.data.map((item) => [item.recipeId, item]))
+  const publicRecipes = data.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((recipe) => publicRecipe(recipe, false, householdImages.get(recipe._id)))
+  const customRecipes = customResult.data.map((recipe) => publicRecipe(recipe, true))
+  return customRecipes.concat(publicRecipes)
 }
 
-async function readState(openId) {
+function sanitizeRecipeIngredient(ingredient, index) {
+  if (!Array.isArray(ingredient)) return null
+  const name = safeText(ingredient[1], '', 30)
+  const unit = VALID_UNITS.includes(ingredient[4]) ? ingredient[4] : ''
+  const amount = safeNumber(ingredient[3], 0, 100000)
+  if (!name || !unit || amount <= 0) return null
+  return [
+    safeText(ingredient[0], `custom:${name}:${unit}:${index}`, 120),
+    name,
+    VALID_CATEGORIES.includes(ingredient[2]) ? ingredient[2] : 'other',
+    amount,
+    unit,
+  ]
+}
+
+function safeUploadedRecipeImage(value) {
+  const fileId = safeText(value, '', 300)
+  return fileId.startsWith('cloud://') && fileId.includes('/recipe-images/') ? fileId : ''
+}
+
+// Validates a household recipe before it is written to the shared family catalog.
+function sanitizeCustomRecipe(payload = {}) {
+  const name = safeText(payload.name, '', 30)
+  const ingredients = Array.isArray(payload.ingredients) ? payload.ingredients.slice(0, 50).map(sanitizeRecipeIngredient).filter(Boolean) : []
+  const steps = Array.isArray(payload.steps) ? payload.steps.slice(0, 20).map((step) => safeText(step, '', 200)).filter(Boolean) : []
+  if (!name) throw new Error('请填写餐谱名称')
+  if (!ingredients.length) throw new Error('请至少填写一种食材')
+  if (!steps.length) throw new Error('请至少填写一个做法步骤')
+  return {
+    name,
+    time: Math.min(600, Math.max(1, Math.round(safeNumber(payload.time, 30, 600)))),
+    calories: Math.round(safeNumber(payload.calories, 0, 5000)),
+    imageFileId: safeUploadedRecipeImage(payload.imageFileId),
+    theme: 'custom',
+    base: Math.min(20, Math.max(1, Math.round(safeNumber(payload.base, 2, 20)))),
+    ingredients,
+    steps,
+  }
+}
+
+async function removeCloudFile(fileId) {
+  if (!safeUploadedRecipeImage(fileId)) return
   try {
-    const result = await states.doc(openId).get()
+    await cloud.deleteFile({ fileList: [fileId] })
+  } catch (error) {
+    console.warn('delete custom recipe image failed', error)
+  }
+}
+
+function householdRecipeImageId(householdId, recipeId) {
+  return `${householdId}_${recipeId}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 240)
+}
+
+// Saves one family-visible image override for a public recipe and removes the replaced cloud file.
+async function saveHouseholdRecipeImage(householdId, openId, recipeIdInput, imageFileIdInput) {
+  const recipeId = safeText(recipeIdInput, '', 120)
+  const imageFileId = safeUploadedRecipeImage(imageFileIdInput)
+  if (!recipeId || !imageFileId) throw new Error('请选择要上传的做菜图片')
+  let recipe = null
+  try {
+    recipe = (await recipeCollection.doc(recipeId).get()).data
+  } catch (error) {
+    if (!isMissingDocument(error)) throw error
+  }
+  if (!recipe || recipe.published !== true) throw new Error('公共菜谱不存在')
+  const documentId = householdRecipeImageId(householdId, recipeId)
+  let previous = null
+  try {
+    previous = (await householdRecipeImageCollection.doc(documentId).get()).data
+  } catch (error) {
+    if (!isMissingDocument(error)) throw error
+  }
+  await householdRecipeImageCollection.doc(documentId).set({
+    data: { householdId, recipeId, imageFileId, updatedByOpenId: openId, updatedAt: db.serverDate() },
+  })
+  if (previous && previous.imageFileId && previous.imageFileId !== imageFileId) await removeCloudFile(previous.imageFileId)
+  return { recipeId, imageFileId, catalogImageFileId: safeText(recipe.imageFileId, '', 300), hasHouseholdImage: true }
+}
+
+// Removes the family's public-recipe image and restores the catalog image for every member.
+async function deleteHouseholdRecipeImage(householdId, recipeIdInput) {
+  const recipeId = safeText(recipeIdInput, '', 120)
+  if (!recipeId) throw new Error('请选择公共菜谱')
+  const documentId = householdRecipeImageId(householdId, recipeId)
+  let previous = null
+  try {
+    previous = (await householdRecipeImageCollection.doc(documentId).get()).data
+  } catch (error) {
+    if (!isMissingDocument(error)) throw error
+  }
+  if (!previous || previous.householdId !== householdId) throw new Error('家庭图片不存在')
+  await householdRecipeImageCollection.doc(documentId).remove()
+  await removeCloudFile(previous.imageFileId)
+  let recipe = null
+  try {
+    recipe = (await recipeCollection.doc(recipeId).get()).data
+  } catch (error) {
+    if (!isMissingDocument(error)) throw error
+  }
+  return { recipeId, imageFileId: safeText(recipe && recipe.imageFileId, '', 300), catalogImageFileId: safeText(recipe && recipe.imageFileId, '', 300), hasHouseholdImage: false }
+}
+
+// Creates or updates a recipe that is visible only inside the current household.
+async function saveCustomRecipe(householdId, openId, payload = {}) {
+  const clean = sanitizeCustomRecipe(payload)
+  const requestedId = safeText(payload.id, '', 120)
+  const id = requestedId || `custom-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  let previous = null
+  if (requestedId) {
+    try {
+      previous = (await customRecipeCollection.doc(id).get()).data
+    } catch (error) {
+      if (!isMissingDocument(error)) throw error
+    }
+    if (!previous || previous.householdId !== householdId) throw new Error('自定义餐谱不存在')
+  }
+  await customRecipeCollection.doc(id).set({
+    data: {
+      ...clean,
+      householdId,
+      createdByOpenId: previous && previous.createdByOpenId || openId,
+      createdAt: previous && previous.createdAt || db.serverDate(),
+      updatedByOpenId: openId,
+      updatedAt: db.serverDate(),
+    },
+  })
+  if (previous && previous.imageFileId && previous.imageFileId !== clean.imageFileId) await removeCloudFile(previous.imageFileId)
+  return publicRecipe({ _id: id, ...clean }, true)
+}
+
+// Deletes only recipes owned by the current household and cleans up their image.
+async function deleteCustomRecipe(householdId, openId, idInput) {
+  const id = safeText(idInput, '', 120)
+  if (!id) throw new Error('请选择要删除的餐谱')
+  let recipe = null
+  try {
+    recipe = (await customRecipeCollection.doc(id).get()).data
+  } catch (error) {
+    if (!isMissingDocument(error)) throw error
+  }
+  if (!recipe || recipe.householdId !== householdId) throw new Error('自定义餐谱不存在')
+  await customRecipeCollection.doc(id).remove()
+  const wishResult = await mealWishes.where({ householdId, recipeId: id }).limit(100).get()
+  for (const wish of wishResult.data) await mealWishes.doc(wish._id).remove()
+  const state = await readState(householdId)
+  if (state && state.selectedIds.includes(id)) {
+    state.selectedIds = state.selectedIds.filter((recipeId) => recipeId !== id)
+    await writeState(householdId, state, openId)
+  }
+  await removeCloudFile(recipe.imageFileId)
+  return { id }
+}
+
+async function resolveHouseholdId(openId) {
+  try {
+    const result = await householdMembers.doc(openId).get()
+    if (result.data && result.data.status === 'active' && result.data.householdId) return result.data.householdId
+  } catch (error) {
+    if (!isMissingDocument(error)) throw error
+  }
+  return openId
+}
+
+async function readState(householdId) {
+  try {
+    const result = await states.doc(householdId).get()
     return sanitizeState(result.data)
   } catch (error) {
     if (error && /does not exist|not exist|DATABASE_REQUEST_FAILED/i.test(error.message || error.errMsg || '')) return null
@@ -174,31 +853,90 @@ async function readState(openId) {
   }
 }
 
-async function writeState(openId, state) {
+async function writeState(householdId, state, actorOpenId = '') {
   const clean = sanitizeState(state)
   clean.version += 1
-  await states.doc(openId).set({
+  await states.doc(householdId).set({
     data: {
       ...clean,
-      ownerOpenId: openId,
+      householdId,
+      updatedByOpenId: actorOpenId,
       updatedAt: db.serverDate(),
     },
   })
   return clean
 }
 
-async function getRecipesByIds(ids) {
+async function operationAlreadyApplied(householdId, operationId) {
+  if (!operationId) return null
+  try {
+    const result = await operations.doc(`${householdId}_${operationId}`).get()
+    return result.data || null
+  } catch (error) {
+    if (isMissingDocument(error)) return null
+    throw error
+  }
+}
+
+// Applies only changed entities inside a transaction so unrelated family edits survive.
+async function applyHouseholdPatch(householdId, actorOpenId, patchInput, operationId) {
+  const safeOperationId = safeText(operationId, '', 80)
+  const duplicate = await operationAlreadyApplied(householdId, safeOperationId)
+  if (duplicate) {
+    const state = await readState(householdId)
+    return { state: state || defaultState(), duplicate: true }
+  }
+  const patch = sanitizePatch(patchInput)
+  const nextState = await db.runTransaction(async (transaction) => {
+    const reference = transaction.collection('kitchen_states').doc(householdId)
+    let current = defaultState()
+    try {
+      const result = await reference.get()
+      if (result.data) current = sanitizeState(result.data)
+    } catch (error) {
+      if (!isMissingDocument(error)) throw error
+    }
+    const next = applyPatchToState(current, patch)
+    next.version = Math.max(Number(current.version || 1) + 1, Number(next.version || 1))
+    await reference.set({
+      data: {
+        ...next,
+        householdId,
+        updatedByOpenId: actorOpenId,
+        updatedAt: db.serverDate(),
+      },
+    })
+    return next
+  })
+  if (safeOperationId) {
+    await operations.doc(`${householdId}_${safeOperationId}`).set({
+      data: { householdId, actorOpenId, operationId: safeOperationId, version: nextState.version, createdAt: db.serverDate() },
+    })
+  }
+  const changedCount = patch.pantryUpserts.length + patch.pantryDeletes.length + patch.shoppingUpserts.length + patch.shoppingDeletes.length
+  await operationLogs.add({
+    data: { householdId, actorOpenId, action: 'kitchen_updated', detail: `更新了 ${changedCount || 1} 项厨房数据`, createdAt: db.serverDate() },
+  })
+  return { state: nextState, duplicate: false }
+}
+
+async function getRecipesByIds(householdId, ids) {
   if (!ids.length) return []
   const result = await recipeCollection.where({
     _id: command.in(ids.slice(0, 50)),
     published: true,
   }).get()
-  return result.data.map((recipe) => ({ ...recipe, id: recipe._id }))
+  const customResult = await customRecipeCollection.where({
+    _id: command.in(ids.slice(0, 50)),
+    householdId,
+  }).get()
+  return result.data.concat(customResult.data).map((recipe) => ({ ...recipe, id: recipe._id }))
 }
 
-async function generateShopping(openId, state) {
-  const recipes = await getRecipesByIds(state.selectedIds)
+async function generateShopping(householdId, state, actorOpenId = '') {
+  const recipes = await getRecipesByIds(householdId, state.selectedIds)
   const merged = {}
+  const manualItems = state.shopping.filter((item) => String(item.id).startsWith('manual-shopping-'))
 
   recipes.forEach((recipe) => recipe.ingredients.forEach((ingredient) => {
     const key = `${ingredient[0]}:${ingredient[4]}`
@@ -219,65 +957,72 @@ async function generateShopping(openId, state) {
     merged[key].sources.push(recipe.name)
   }))
 
-  state.shopping = Object.values(merged)
+  const generatedItems = Object.values(merged)
     .map((item) => ({
       ...item,
       purchaseQuantity: Math.max(0, item.requiredQuantity - pantryAmount(state.pantry, item.ingredientId, item.unit)),
     }))
     .filter((item) => item.purchaseQuantity > 0.001)
+  state.shopping = generatedItems.concat(manualItems)
 
-  return writeState(openId, state)
+  return writeState(householdId, state, actorOpenId)
 }
 
-async function completePurchase(openId, state) {
+async function completePurchase(householdId, state, options = {}, actorOpenId = '') {
   const purchased = state.shopping.filter((item) => item.checked)
   if (!purchased.length) throw new Error('请先勾选已经买到的食材')
+  const batchExpireDate = safeDate(options.expireDate)
 
-  purchased.forEach((item) => {
-    const existing = state.pantry.find((pantryItem) => pantryItem.ingredientId === item.ingredientId && pantryItem.unit === item.unit)
+  purchased.forEach((item, index) => {
+    const location = ['meat', 'aquatic'].includes(item.category) ? 'freezer' : ['seasoning', 'staple', 'herb'].includes(item.category) ? 'room' : 'fridge'
+    const perishable = PERISHABLE_CATEGORIES.includes(item.category)
+    const existing = perishable ? null : state.pantry.find((pantryItem) => !isExpired(pantryItem) && !pantryItem.expireDate && pantryItem.ingredientId === item.ingredientId && pantryItem.unit === item.unit && pantryItem.location === location)
     if (existing) {
       existing.quantity = Math.round((existing.quantity + item.purchaseQuantity) * 10) / 10
       return
     }
     state.pantry.push({
-      id: `purchase-${Date.now()}-${item.ingredientId}`,
+      id: `purchase-${Date.now()}-${index}-${item.ingredientId}`,
       ingredientId: item.ingredientId,
       name: item.name,
       category: item.category,
       quantity: item.purchaseQuantity,
       unit: item.unit,
-      location: ['meat', 'aquatic'].includes(item.category) ? 'freezer' : 'fridge',
-      expireDate: '',
-      threshold: 0,
+      unitWeight: effectiveUnitWeight(item.ingredientId, item.unit),
+      location,
+      expireDate: perishable ? batchExpireDate : '',
+      threshold: defaultThreshold(item.unit),
     })
   })
   const purchasedIds = new Set(purchased.map((item) => item.id))
   state.shopping = state.shopping.filter((item) => !purchasedIds.has(item.id))
-  return writeState(openId, state)
+  return writeState(householdId, state, actorOpenId)
 }
 
-async function cookSelected(openId, state) {
-  const recipes = await getRecipesByIds(state.selectedIds)
+async function cookSelected(householdId, state, actorOpenId = '') {
+  const recipes = await getRecipesByIds(householdId, state.selectedIds)
   const shortages = []
   recipes.forEach((recipe) => recipe.ingredients.forEach((ingredient) => {
     const required = ingredient[3] * state.servings / recipe.base
-    if (pantryAmount(state.pantry, ingredient[0], ingredient[4]) + 0.001 < required) shortages.push(ingredient[1])
+    if (ingredient[2] !== 'seasoning' && !['小葱', '生姜', '大蒜'].includes(ingredient[1]) && pantryAmount(state.pantry, ingredient[0], ingredient[4]) + 0.001 < required) shortages.push(ingredient[1])
   }))
   if (shortages.length) throw new Error(`食材不足：${Array.from(new Set(shortages)).slice(0, 4).join('、')}`)
 
   recipes.forEach((recipe) => recipe.ingredients.forEach((ingredient) => {
     let need = ingredient[3] * state.servings / recipe.base
     state.pantry
-      .filter((item) => !isExpired(item) && item.ingredientId === ingredient[0] && dimension(item.unit) === dimension(ingredient[4]))
+      .filter((item) => !isExpired(item) && pantryIngredientMatches(item, ingredient[0]) && ingredientUnitsCompatible(ingredient[0], item.unit, ingredient[4]))
       .forEach((item) => {
-        const available = convert(item.quantity, item.unit, ingredient[4])
+        const available = convertIngredientQuantity(item.quantity, item.unit, ingredient[4], ingredient[0], item.unitWeight)
         const taken = Math.min(need, available)
-        item.quantity = Math.max(0, Math.round((item.quantity - convert(taken, ingredient[4], item.unit)) * 10) / 10)
+        const deducted = convertIngredientQuantity(taken, ingredient[4], item.unit, ingredient[0], item.unitWeight)
+        item.quantity = Math.max(0, Math.round((item.quantity - deducted) * 10) / 10)
         need -= taken
       })
   }))
   state.pantry = state.pantry.filter((item) => item.quantity > 0.001)
-  return writeState(openId, state)
+  state.selectedIds = []
+  return writeState(householdId, state, actorOpenId)
 }
 
 exports.main = async (event = {}) => {
@@ -286,37 +1031,64 @@ exports.main = async (event = {}) => {
 
   try {
     const readActions = ['bootstrap']
-    const writeActions = ['saveState', 'resetState', 'generateShopping', 'completePurchase', 'cookSelected']
+    const writeActions = ['saveState', 'applyPatch', 'resetState', 'generateShopping', 'completePurchase', 'cookSelected', 'scanReceipt', 'saveCustomRecipe', 'deleteCustomRecipe', 'saveHouseholdRecipeImage', 'deleteHouseholdRecipeImage']
     if (readActions.includes(event.action)) await requirePermission(OPENID, 'kitchen:read')
     else if (writeActions.includes(event.action)) await requirePermission(OPENID, 'kitchen:write')
 
+    const householdId = await resolveHouseholdId(OPENID)
+
     if (event.action === 'bootstrap') {
-      let state = await readState(OPENID)
-      if (!state) state = await writeState(OPENID, event.initialState || defaultState())
-      return { success: true, data: { state, recipes: await listRecipes() } }
+      let state = await readState(householdId)
+      if (!state) state = await writeState(householdId, event.initialState || defaultState(), OPENID)
+      return { success: true, data: { householdId, state, recipes: await listRecipes(householdId) } }
     }
 
     if (event.action === 'saveState') {
-      return { success: true, data: await writeState(OPENID, event.state) }
+      return { success: true, data: await writeState(householdId, event.state, OPENID) }
+    }
+
+    if (event.action === 'applyPatch') {
+      if (event.householdId && safeText(event.householdId, '', 120) !== householdId) throw new Error('家庭厨房已切换，请刷新后重试')
+      return { success: true, data: await applyHouseholdPatch(householdId, OPENID, event.patch, event.operationId) }
     }
 
     if (event.action === 'resetState') {
-      return { success: true, data: await writeState(OPENID, defaultState()) }
+      return { success: true, data: await writeState(householdId, defaultState(), OPENID) }
     }
 
-    const state = await readState(OPENID)
+    if (event.action === 'scanReceipt') {
+      return { success: true, data: await scanReceipt(OPENID, event) }
+    }
+
+    if (event.action === 'saveCustomRecipe') {
+      return { success: true, data: await saveCustomRecipe(householdId, OPENID, event.payload) }
+    }
+
+    if (event.action === 'deleteCustomRecipe') {
+      return { success: true, data: await deleteCustomRecipe(householdId, OPENID, event.id) }
+    }
+
+    if (event.action === 'saveHouseholdRecipeImage') {
+      return { success: true, data: await saveHouseholdRecipeImage(householdId, OPENID, event.recipeId, event.imageFileId) }
+    }
+
+    if (event.action === 'deleteHouseholdRecipeImage') {
+      return { success: true, data: await deleteHouseholdRecipeImage(householdId, event.recipeId) }
+    }
+
+    const state = await readState(householdId)
     if (!state) throw new Error('厨房数据尚未初始化')
 
     if (event.action === 'generateShopping') {
-      return { success: true, data: await generateShopping(OPENID, state) }
+      return { success: true, data: await generateShopping(householdId, state, OPENID) }
     }
 
     if (event.action === 'completePurchase') {
-      return { success: true, data: await completePurchase(OPENID, state) }
+      return { success: true, data: await completePurchase(householdId, state, event.options || {}, OPENID) }
     }
 
     if (event.action === 'cookSelected') {
-      return { success: true, data: await cookSelected(OPENID, state) }
+      return { success: true, data: await cookSelected(householdId, state, OPENID) }
     }
 
     throw new Error('不支持的厨房操作')

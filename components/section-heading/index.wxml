@@ -3,5 +3,8 @@
     <view wx:if="{{icon}}" class="icon-shell"><image class="heading-icon" src="/assets/icons/{{icon}}.svg" mode="aspectFit" /></view>
     <view class="labels"><text class="title">{{title}}</text><text wx:if="{{subtitle}}" class="subtitle">{{subtitle}}</text></view>
   </view>
-  <view wx:if="{{actionLabel}}" class="section-action" bindtap="handleAction" hover-class="section-action-hover">{{actionLabel}}</view>
+  <view wx:if="{{actionLabel || actionIcon}}" class="section-action {{!actionLabel ? 'icon-only' : ''}}" role="button" aria-label="{{actionAriaLabel || actionLabel}}" bindtap="handleAction" hover-class="section-action-hover">
+    <image wx:if="{{actionIcon}}" src="/assets/icons/{{actionIcon}}.svg" mode="aspectFit" />
+    <text wx:if="{{actionLabel}}">{{actionLabel}}</text>
+  </view>
 </view>

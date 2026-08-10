@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>青椒</title>
+  <path d="M31 18c-2-5.6.8-9.7 6.5-10" stroke="#24563A" stroke-width="3" stroke-linecap="round"/>
+  <path d="M31.5 17.5c5.2-3 12.2-1.4 16.3 3.8 4.7 6 4.4 16.4-.7 24.3-5.7 8.8-13.5 11.2-18.3 7.2-5 4.4-12.7 1.6-16-7.4-3.1-8.4-2.3-18.2 2.4-24 4.1-5 11.1-6.9 16.3-3.9Z" fill="#62A86B" stroke="#24563A" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M29 21c-2.7 10.5-2.7 20.3-.2 31.8M20 24c-3.8 8.3-3.1 16.2 1.1 23" stroke="#8CCB8A" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

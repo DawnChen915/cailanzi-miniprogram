@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>西红柿</title>
+  <path d="M53 35.5C53 48.2 44.3 56 32 56S11 48.2 11 35.5C11 24.8 19.4 18 32 18s21 6.8 21 17.5Z" fill="#EF6A5B" stroke="#24563A" stroke-width="3" stroke-linejoin="round"/>
+  <path d="m32 20-5.2-8.2M32 20l5.2-8.2M32 20l-9.5-2.7M32 20l9.5-2.7" stroke="#24563A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M20 31c1.5-4.6 5.3-7.2 9.5-7.8" stroke="#FFB0A5" stroke-width="3" stroke-linecap="round"/>
+</svg>

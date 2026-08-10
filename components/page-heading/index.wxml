@@ -4,5 +4,8 @@
     <text class="title">{{title}}</text>
     <text wx:if="{{subtitle}}" class="subtitle">{{subtitle}}</text>
   </view>
-  <view wx:if="{{actionLabel}}" class="action {{actionVariant}}" bindtap="handleAction" hover-class="action-hover">{{actionLabel}}</view>
+  <view wx:if="{{actionLabel || actionIcon}}" class="action {{actionVariant}} {{actionIcon ? 'has-icon' : ''}} {{!actionLabel ? 'icon-only' : ''}}" role="button" aria-label="{{actionAriaLabel || actionLabel}}" bindtap="handleAction" hover-class="action-hover">
+    <image wx:if="{{actionIcon}}" class="action-icon" src="/assets/icons/{{actionIcon}}.svg" mode="aspectFit" />
+    <text wx:if="{{actionLabel}}">{{actionLabel}}</text>
+  </view>
 </view>

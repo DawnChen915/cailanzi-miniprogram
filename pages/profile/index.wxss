@@ -5,7 +5,7 @@
 .profile-hero {
   position: relative;
   margin: 0 -30rpx;
-  padding: 0 30rpx 42rpx;
+  padding: 0 30rpx 30rpx;
   overflow: hidden;
   background: #f8faf7;
 }
@@ -19,6 +19,7 @@
   height: 100%;
   display: block;
   pointer-events: none;
+  opacity: 0.76;
 }
 
 .profile-head {
@@ -72,12 +73,13 @@
   bottom: 0;
   left: 0;
   height: 34rpx;
-  color: #fff;
   background: rgba(18, 52, 30, 0.72);
-  font-size: 18rpx;
-  line-height: 34rpx;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
+
+.avatar-edit image { width: 20rpx; height: 20rpx; filter: brightness(0) invert(1); }
 
 .profile-copy {
   position: relative;
@@ -131,35 +133,37 @@
   white-space: nowrap;
 }
 
-.account-card {
-  margin-top: 24rpx;
-  margin-bottom: 24rpx;
-  padding: 26rpx 28rpx 28rpx;
-}
-
-.account-status {
-  width: 100%;
-  text-align: left;
-}
-
-.account-action {
-  width: 100%;
-  min-width: 0;
-  max-width: none;
-  min-height: 72rpx;
-  margin-top: 24rpx;
-  font-size: 24rpx;
-}
-
-.account-action.saving {
-  opacity: 0.62;
-}
-
 .settings-card {
   padding: 0 28rpx;
 }
 
-.sync-setting,
+.family-card {
+  min-height: 112rpx;
+  display: grid;
+  grid-template-columns: 58rpx minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16rpx;
+  margin-top: 24rpx;
+  margin-bottom: 22rpx;
+  padding: 20rpx 24rpx;
+  background: linear-gradient(135deg, #edf6ec, #fff);
+}
+
+.family-card-icon {
+  width: 58rpx;
+  height: 58rpx;
+  border-radius: 18rpx;
+  background: #dfeede;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.family-card-icon image,
+.setting-icon image { width: 29rpx; height: 29rpx; filter: brightness(0) saturate(100%) invert(29%) sepia(57%) saturate(814%) hue-rotate(91deg) brightness(83%); }
+
+.family-card-copy { min-width: 0; }
+
 .setting-row {
   width: 100%;
   padding: 28rpx 0;
@@ -167,44 +171,17 @@
   text-align: left;
 }
 
-.sync-title-row {
-  display: flex;
+.reminder-entry {
+  display: grid;
+  grid-template-columns: 50rpx minmax(0, 1fr) 28rpx;
   align-items: center;
-  gap: 14rpx;
+  gap: 18rpx;
 }
 
-.sync-dot {
-  width: 16rpx;
-  height: 16rpx;
-  display: block;
-  flex: 0 0 16rpx;
-  border-radius: 50%;
-  background: #9aa49d;
-}
+.setting-icon { width: 50rpx; height: 50rpx; display: flex; align-items: center; justify-content: center; border-radius: 16rpx; background: #edf4ec; }
 
-.sync-dot.connecting {
-  background: #d98512;
-  box-shadow: 0 0 0 7rpx rgba(217, 133, 18, 0.11);
-}
-
-.sync-dot.synced {
-  background: #176b35;
-  box-shadow: 0 0 0 7rpx rgba(23, 107, 53, 0.1);
-}
-
-.sync-dot.offline {
-  background: #c94d3f;
-  box-shadow: 0 0 0 7rpx rgba(201, 77, 63, 0.1);
-}
-
-.sync-dot.ready {
-  background: #176b35;
-  box-shadow: 0 0 0 7rpx rgba(23, 107, 53, 0.1);
-}
-
-.sync-dot.disabled {
-  background: #c94d3f;
-  box-shadow: 0 0 0 7rpx rgba(201, 77, 63, 0.1);
+.reminder-entry > view {
+  min-width: 0;
 }
 
 .setting-title,
@@ -260,10 +237,6 @@
   text-align: center;
 }
 
-.chevron {
-  color: #53625a;
-  font-size: 38rpx;
-  font-weight: 400;
-}
+.chevron-icon { width: 28rpx; height: 28rpx; opacity: 0.5; filter: brightness(0) saturate(100%) invert(29%) sepia(57%) saturate(814%) hue-rotate(91deg) brightness(83%); }
 
 .setting-hover { opacity: 0.7; }

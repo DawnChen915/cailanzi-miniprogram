@@ -1,17 +1,12 @@
 const { store } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
+const { householdStore } = require('../../services/household-store')
 const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
 const { showShareMenu, createShareAppMessage, createShareTimeline } = require('../../utils/share')
 
 Page({
   data: {
     headerPaddingTop: 96,
-    syncState: 'connecting',
-    syncTitle: '正在连接云端',
-    syncDetail: '本地数据可继续使用',
-    authState: 'connecting',
-    authTitle: '正在验证微信身份',
-    authDetail: '',
     user: {},
     roleDescription: '',
     avatarText: '菜',
@@ -21,6 +16,9 @@ Page({
     savingProfile: false,
     appVersion: '',
     icpRecordNo: '',
+    household: {},
+    householdTitle: '正在连接家庭厨房',
+    householdDetail: '',
   },
 
   onLoad() {
@@ -28,13 +26,20 @@ Page({
     this.setData({ headerPaddingTop: getHeaderPaddingTop() })
     this.unsubscribe = store.subscribe(() => this.refresh())
     this.unsubscribeAuth = authStore.subscribe(() => this.refresh())
+    this.unsubscribeHousehold = householdStore.subscribe(() => this.refresh())
     store.init()
     authStore.init().then(() => this.refresh())
+    householdStore.init().then(() => this.refresh())
     this.refresh()
   },
 
   onShow() {
     store.init()
+    householdStore.refresh().then(async () => {
+      const household = householdStore.household
+      if (householdStore.state === 'ready' && household && store.householdId && household.id !== store.householdId) await store.switchHousehold()
+      this.refresh()
+    }).catch(() => {})
     this.refresh()
   },
 
@@ -42,25 +47,24 @@ Page({
   onUnload() {
     if (this.unsubscribe) this.unsubscribe()
     if (this.unsubscribeAuth) this.unsubscribeAuth()
+    if (this.unsubscribeHousehold) this.unsubscribeHousehold()
   },
 
   refresh() {
     const app = getApp()
     const view = store.profileView()
     const auth = authStore.view()
+    const family = householdStore.view()
     const user = auth.user || {}
     const nextData = {
-      syncState: view.syncState,
-      syncTitle: view.syncTitle,
-      syncDetail: view.syncDetail,
-      authState: auth.authState,
-      authTitle: auth.authTitle,
-      authDetail: auth.authDetail,
       roleDescription: auth.roleDescription,
       user,
       avatarText: user.nickname ? user.nickname.slice(0, 1) : '菜',
       appVersion: app.globalData.appVersion || '1.0.0',
       icpRecordNo: app.globalData.icpRecordNo || '蜀ICP备2025156600号-2X',
+      household: family.household,
+      householdTitle: family.householdTitle,
+      householdDetail: family.householdDetail,
     }
     if (!this.data.profileDirty) {
       nextData.draftNickname = user.nickname || ''
@@ -74,41 +78,57 @@ Page({
     this.setData({ draftNickname: event.detail.value, profileDirty: true })
   },
 
-  chooseAvatar(event) {
-    const avatarUrl = event.detail && event.detail.avatarUrl
-    if (avatarUrl) this.setData({ draftAvatarUrl: avatarUrl, profileDirty: true })
+  // Automatically persists the nickname after the user finishes editing it.
+  finishNicknameEdit() {
+    this.queueProfileSave()
   },
 
+  // Immediately persists a newly selected avatar without requiring a save button.
+  chooseAvatar(event) {
+    const avatarUrl = event.detail && event.detail.avatarUrl
+    if (!avatarUrl) return
+    this.setData({ draftAvatarUrl: avatarUrl, profileDirty: true })
+    this.queueProfileSave()
+  },
+
+  // Queues edits made while another profile save is still in flight.
+  queueProfileSave() {
+    if (!this.data.profileDirty) return
+    this.profileSaveQueued = true
+    if (!this.data.savingProfile) this.saveProfile()
+  },
+
+  // Uploads the avatar when needed, saves the current profile snapshot, and preserves later edits.
   async saveProfile() {
     if (this.data.savingProfile) return
+    this.profileSaveQueued = false
     const nickname = String(this.data.draftNickname || '').trim()
     if (!nickname) {
       wx.showToast({ title: '请填写昵称', icon: 'none' })
       return
     }
 
+    const preview = this.data.draftAvatarUrl
+    let changedDuringSave = false
     this.setData({ savingProfile: true })
     try {
       let avatarFileId = this.data.user.avatarUrl || ''
-      const preview = this.data.draftAvatarUrl
       if (preview && !preview.startsWith('cloud://')) avatarFileId = await authStore.uploadAvatar(preview)
       await authStore.updateProfile({ nickname, avatarFileId })
-      this.setData({ profileDirty: false })
+      changedDuringSave = String(this.data.draftNickname || '').trim() !== nickname || this.data.draftAvatarUrl !== preview
+      this.setData({ profileDirty: changedDuringSave })
       this.refresh()
-      wx.showToast({ title: '资料已保存', icon: 'success' })
     } catch (error) {
       wx.showToast({ title: error.message || '保存失败', icon: 'none' })
     } finally {
       this.setData({ savingProfile: false })
+      if (this.profileSaveQueued || changedDuringSave) this.saveProfile()
     }
   },
 
-  retryLogin() { authStore.login() },
-
-  async syncNow() {
-    if (!await authStore.requirePermission('kitchen:write')) return
-    store.syncNow()
-  },
+  goFamily() { wx.navigateTo({ url: '/pages/family/index' }) },
+  goReminders() { wx.navigateTo({ url: '/pages/reminders/index' }) },
+  goPreferences() { wx.navigateTo({ url: '/pages/preferences/index' }) },
 
   async resetData() {
     if (!await authStore.requirePermission('kitchen:write')) return

@@ -1,7 +1,7 @@
 {
   "description": "菜篮子微信小程序版",
   "projectname": "cailanzi-miniprogram",
-  "appid": "wx9f70a657acf57191",
+  "appid": "your-wechat-mini-program-appid",
   "compileType": "miniprogram",
   "miniprogramRoot": "./",
   "cloudfunctionRoot": "cloudfunctions/",
@@ -34,7 +34,20 @@
   "condition": {},
   "simulatorPluginLibVersion": {},
   "packOptions": {
-    "ignore": [],
+    "ignore": [
+      { "type": "folder", "value": "output" },
+      { "type": "folder", "value": "tmp" },
+      { "type": "folder", "value": "docs" },
+      { "type": "folder", "value": "cloudfunctions" },
+      { "type": "folder", "value": "scripts" },
+      { "type": "folder", "value": "database" },
+      { "type": "folder", "value": "assets/branding" },
+      { "type": "folder", "value": "assets/recipe-covers" },
+      { "type": "file", "value": "assets/recipes/recipe-cover-sprite-v1.jpg" },
+      { "type": "file", "value": "utils/api.js" },
+      { "type": "file", "value": "utils/config.js" },
+      { "type": "file", "value": "README.md" }
+    ],
     "include": []
   },
   "editorSetting": {},

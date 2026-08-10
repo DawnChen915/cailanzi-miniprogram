@@ -1,0 +1,55 @@
+.family-page { min-height: 100vh; background: #f6f9f5; }
+.family-nav { min-height: 86rpx; display: grid; grid-template-columns: 68rpx minmax(0, 1fr) 68rpx; align-items: center; padding-right: 24rpx; padding-left: 24rpx; color: #243028; font-size: 30rpx; font-weight: 800; text-align: center; }
+.back-control { width: 72rpx; height: 72rpx; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: rgba(255,255,255,.78); }
+.back-control image,.family-edit image,.family-recipes-action image { width: 28rpx; height: 28rpx; filter: brightness(0) saturate(100%) invert(29%) sepia(57%) saturate(814%) hue-rotate(91deg) brightness(83%); }
+.family-content { padding: 20rpx 30rpx 80rpx; }
+.family-hero { padding: 34rpx; border: 1rpx solid #dce8dd; border-radius: 28rpx; background: linear-gradient(145deg,#e9f3e8,#fbfcfa); box-shadow: 0 12rpx 30rpx rgba(36,65,43,.06); }
+.hero-kicker { display: block; margin-bottom: 10rpx; color: #558162; font-size: 20rpx; font-weight: 800; letter-spacing: 4rpx; }
+.family-name-row { display: flex; align-items: center; justify-content: space-between; gap: 18rpx; }
+.family-name { min-width: 0; color: #1f2a22; font-size: 42rpx; font-weight: 900; }
+.family-edit { width: 72rpx; height: 72rpx; display: flex; align-items: center; justify-content: center; flex: 0 0 72rpx; border-radius: 50%; background: rgba(255,255,255,.72); }
+.family-meta { display: block; margin-top: 10rpx; color: #748078; font-size: 22rpx; }
+.invite-actions { margin-top: 28rpx; }
+.invite-actions .primary-control { width: 100%; }
+.invite-tip { display: block; margin-top: 12rpx; color: #758079; font-size: 20rpx; text-align: center; }
+.name-editor input { height: 78rpx; padding: 0 18rpx; border: 1rpx solid #b9cdbd; border-radius: 16rpx; background: rgba(255,255,255,.82); font-size: 29rpx; }
+.name-actions { display: flex; justify-content: flex-end; gap: 26rpx; margin-top: 14rpx; color: #69756d; font-size: 23rpx; }
+.name-actions .save-name { color: #176b35; font-weight: 800; }
+.family-section { margin-top: 24rpx; overflow: hidden; border: 1rpx solid #e0e8e1; border-radius: 24rpx; background: #fff; }
+.section-title { min-height: 76rpx; display: flex; align-items: center; justify-content: space-between; padding: 0 24rpx; border-bottom: 1rpx solid #e9ede9; color: #263029; font-size: 25rpx; font-weight: 800; }
+.section-title text:last-child { color: #879089; font-size: 20rpx; font-weight: 500; }
+.member-row { min-height: 104rpx; display: grid; grid-template-columns: 58rpx minmax(0,1fr) auto; align-items: center; gap: 16rpx; padding: 0 22rpx; border-bottom: 1rpx solid #edf0ed; }
+.member-row:last-child { border-bottom: 0; }
+.member-avatar { width: 58rpx; height: 58rpx; overflow: hidden; border-radius: 19rpx; color: #176b35; background: #e8f2e8; font-size: 24rpx; font-weight: 900; line-height: 58rpx; text-align: center; }
+.member-avatar image { width: 100%; height: 100%; }
+.member-copy text { display: block; text-align: left; }
+.member-name { color: #29322c; font-size: 25rpx; font-weight: 800; }
+.member-role { margin-top: 5rpx; color: #818a84; font-size: 20rpx; }
+.remove-member { color: #b35549; font-size: 21rpx; }
+.member-actions { display: flex; align-items: center; gap: 16rpx; font-size: 20rpx; }
+.transfer-owner { color: #176b35; }
+.family-wish-row { min-height: 88rpx; display: grid; grid-template-columns: 50rpx minmax(0,1fr) auto; align-items: center; gap: 14rpx; padding: 0 22rpx; border-bottom: 1rpx solid #edf0ed; text-align: left; }
+.wish-recipe-mark { width: 50rpx; height: 50rpx; border-radius: 16rpx; color: #a64538; background: #f8e9e6; font-size: 23rpx; font-weight: 900; line-height: 50rpx; text-align: center; }
+.wish-recipe-name,.wish-member-names { display: block; text-align: left; }
+.wish-recipe-name { color: #29322c; font-size: 24rpx; font-weight: 800; }
+.wish-member-names { margin-top: 5rpx; color: #818a84; font-size: 19rpx; }
+.wish-count { color: #a64538; font-size: 20rpx; font-weight: 800; }
+.family-recipes-action { min-height: 72rpx; display: flex; align-items: center; justify-content: center; gap: 6rpx; color: #176b35; font-size: 21rpx; font-weight: 800; text-align: center; }
+.activity-row { min-height: 82rpx; display: grid; grid-template-columns: 42rpx minmax(0,1fr); align-items: center; gap: 14rpx; padding: 9rpx 24rpx; border-bottom: 1rpx solid #edf0ed; }
+.activity-row:last-child { border-bottom: 0; }
+.activity-icon { width: 42rpx; height: 42rpx; border-radius: 14rpx; color: #176b35; background: #e8f2e8; font-size: 18rpx; font-weight: 900; line-height: 42rpx; text-align: center; }
+.activity-icon.wanted { color: #a64538; background: #f8e9e6; }
+.activity-icon.completed { color: #fff; background: #5e996c; }
+.activity-copy { min-width: 0; text-align: left; }
+.activity-copy text { display: block; text-align: left; }
+.activity-copy text:first-child { color: #4d5a52; font-size: 22rpx; }
+.activity-copy text:last-child { margin-top: 5rpx; color: #939b95; font-size: 18rpx; }
+.activity-empty { padding: 34rpx 24rpx; color: #89928b; font-size: 21rpx; line-height: 1.55; text-align: center; }
+.leave-control { margin-top: 28rpx; padding: 22rpx; color: #a65b4e; font-size: 23rpx; text-align: center; }
+.invite-mask { position: fixed; z-index: 90; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: flex-end; background: rgba(21,32,24,.48); }
+.invite-modal { width: 100%; padding: 38rpx 32rpx calc(32rpx + env(safe-area-inset-bottom)); border-radius: 32rpx 32rpx 0 0; background: #f8fbf7; }
+.invite-modal-kicker,.invite-modal-title,.invite-modal-copy { display: block; text-align: left; }
+.invite-modal-kicker { color: #578163; font-size: 20rpx; font-weight: 800; letter-spacing: 3rpx; }
+.invite-modal-title { margin-top: 10rpx; color: #222d25; font-size: 35rpx; font-weight: 900; }
+.invite-modal-copy { margin-top: 16rpx; color: #6c776f; font-size: 23rpx; line-height: 1.65; }
+.invite-modal-actions { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 14rpx; margin-top: 28rpx; }

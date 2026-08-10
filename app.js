@@ -1,7 +1,9 @@
-const CLOUD_ENV_ID = 'cloud1-4g1qwje8ea388b2f'
-const APP_VERSION = '1.0.0'
+const { cloudEnvId: CLOUD_ENV_ID } = require('./utils/local-config')
+const APP_VERSION = '1.1.0'
 const ICP_RECORD_NO = '蜀ICP备2025156600号-2X'
 const { authStore } = require('./services/auth-store')
+const { householdStore } = require('./services/household-store')
+const { preferenceStore } = require('./services/preference-store')
 
 App({
   onLaunch() {
@@ -16,6 +18,8 @@ App({
     })
 
     this.globalData.authReady = authStore.init()
+      .then(() => householdStore.init())
+      .then(() => preferenceStore.init())
   },
 
   globalData: {
