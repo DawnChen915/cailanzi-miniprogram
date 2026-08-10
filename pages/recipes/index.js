@@ -2,6 +2,7 @@ const { store, units } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
 const { preferenceStore } = require('../../services/preference-store')
 const { householdStore } = require('../../services/household-store')
+const { callCloud } = require('../../utils/cloud')
 const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
 const { showShareMenu, createShareAppMessage, createShareTimeline } = require('../../utils/share')
 const { recipeCoverPath } = require('../../utils/recipe-covers')
@@ -59,13 +60,15 @@ function chooseRecipeImage() {
   })
 }
 
-// Uploads the selected dish image and returns a permanent cloud file ID.
-function uploadRecipeImage(filePath) {
+// Requests a caller-scoped path from the server, then uploads the selected dish image.
+async function uploadRecipeImage(filePath) {
   if (!wx.cloud || !filePath) return Promise.reject(new Error('当前微信基础库不支持云开发'))
   const extension = (String(filePath).match(/\.(png|jpg|jpeg)$/i) || [])[1] || 'jpg'
+  const issued = await callCloud('kitchen', 'createUploadPath', { kind: 'recipe-image', extension })
+  if (!issued || !issued.cloudPath) throw new Error('无法创建安全的菜谱图片上传路径')
   return new Promise((resolve, reject) => {
     wx.cloud.uploadFile({
-      cloudPath: `recipe-images/${Date.now()}-${Math.random().toString(16).slice(2)}.${extension.toLowerCase()}`,
+      cloudPath: issued.cloudPath,
       filePath,
       success: ({ fileID }) => resolve(fileID),
       fail: reject,

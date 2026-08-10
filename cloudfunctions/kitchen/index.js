@@ -1,4 +1,5 @@
 const cloud = require('wx-server-sdk')
+const crypto = require('crypto')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 
@@ -92,6 +93,44 @@ function defaultState() {
 
 function safeText(value, fallback = '', maxLength = 80) {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : fallback
+}
+
+function safeUploadExtension(value) {
+  const extension = safeText(value, 'jpg', 8).toLowerCase()
+  return ['jpg', 'jpeg', 'png'].includes(extension) ? extension : 'jpg'
+}
+
+// Builds an opaque caller namespace so clients cannot choose another user's upload directory.
+function callerUploadNamespace(openId, kind) {
+  const roots = { receipt: 'receipts', 'recipe-image': 'recipe-images' }
+  const root = roots[kind]
+  if (!root || !openId) return ''
+  const callerKey = crypto.createHash('sha256').update(openId).digest('hex').slice(0, 32)
+  return `${root}/${callerKey}`
+}
+
+function cloudFilePath(fileId) {
+  const matched = safeText(fileId, '', 400).match(/^cloud:\/\/[^/]+\/(.+)$/)
+  return matched ? matched[1] : ''
+}
+
+// Verifies a permanent file ID is a direct child of the current caller's server-issued namespace.
+function isCallerUpload(fileId, openId, kind) {
+  const namespace = callerUploadNamespace(openId, kind)
+  const path = cloudFilePath(fileId)
+  const prefix = `${namespace}/`
+  if (!namespace || !path.startsWith(prefix)) return false
+  const fileName = path.slice(prefix.length)
+  return Boolean(fileName && !fileName.includes('/') && !fileName.includes('..') && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,180}$/.test(fileName))
+}
+
+// Returns a one-file upload path scoped to the authenticated caller; it does not upload any bytes.
+function createUploadPath(openId, kind, extensionInput) {
+  const namespace = callerUploadNamespace(openId, kind)
+  if (!namespace) throw new Error('不支持的上传类型')
+  const extension = safeUploadExtension(extensionInput)
+  const nonce = crypto.randomBytes(12).toString('hex')
+  return { cloudPath: `${namespace}/${Date.now()}-${nonce}.${extension}` }
 }
 
 function safeNumber(value, fallback = 0, max = 100000) {
@@ -445,8 +484,9 @@ function buildReceiptCandidates(lines) {
   return candidates.slice(0, 30)
 }
 
-async function deleteReceiptFile(fileID) {
-  if (!fileID) return
+// Deletes only receipt files issued for this caller; arbitrary cloud file IDs are ignored.
+async function deleteReceiptFile(fileID, openId) {
+  if (!isCallerUpload(fileID, openId, 'receipt')) return
   try {
     await cloud.deleteFile({ fileList: [fileID] })
   } catch (error) {
@@ -487,7 +527,7 @@ async function scanReceipt(openId, event) {
   let quota = null
   if (!lines.length) {
     const fileID = safeText(event.fileID, '', 240)
-    if (!fileID || !fileID.startsWith('cloud://')) throw new Error('请先上传小票图片')
+    if (!isCallerUpload(fileID, openId, 'receipt')) throw new Error('小票图片不属于当前用户或上传路径已失效')
     uploadedFileID = fileID
     try {
       if (!cloud.openapi || !cloud.openapi.ocr || !cloud.openapi.ocr.printedText) throw new Error('当前云环境未开启 OCR 云调用')
@@ -507,7 +547,7 @@ async function scanReceipt(openId, event) {
       })
       lines = extractOcrLines(ocrResult)
     } finally {
-      await deleteReceiptFile(uploadedFileID)
+      await deleteReceiptFile(uploadedFileID, openId)
     }
   }
 
@@ -695,13 +735,32 @@ function sanitizeRecipeIngredient(ingredient, index) {
   ]
 }
 
-function safeUploadedRecipeImage(value) {
-  const fileId = safeText(value, '', 300)
-  return fileId.startsWith('cloud://') && fileId.includes('/recipe-images/') ? fileId : ''
+function isLegacyRecipeImage(fileId) {
+  const path = cloudFilePath(fileId)
+  if (!path.startsWith('recipe-images/')) return false
+  const fileName = path.slice('recipe-images/'.length)
+  return Boolean(fileName && !fileName.includes('/') && !fileName.includes('..') && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,180}$/.test(fileName))
 }
 
-// Validates a household recipe before it is written to the shared family catalog.
-function sanitizeCustomRecipe(payload = {}) {
+// Validates ownership, size, and signature before persistence, deleting rejected caller-owned uploads.
+async function validateUploadedRecipeImage(fileIdInput, openId) {
+  const fileId = safeText(fileIdInput, '', 300)
+  if (!isCallerUpload(fileId, openId, 'recipe-image')) throw new Error('菜谱图片不属于当前用户或上传路径已失效')
+  try {
+    const file = await cloud.downloadFile({ fileID: fileId })
+    const buffer = file && file.fileContent
+    if (!buffer || !Buffer.isBuffer(buffer)) throw new Error('菜谱图片读取失败')
+    if (buffer.length > 5 * 1024 * 1024) throw new Error('菜谱图片不能超过 5MB')
+    if (!receiptImageContentType(buffer)) throw new Error('菜谱图片仅支持 JPG 或 PNG')
+    return fileId
+  } catch (error) {
+    try { await cloud.deleteFile({ fileList: [fileId] }) } catch (cleanupError) { console.warn('delete rejected recipe image failed', cleanupError) }
+    throw error
+  }
+}
+
+// Validates a household recipe before it is written; imageFileId has already passed cloud-file checks.
+function sanitizeCustomRecipe(payload = {}, imageFileId = '') {
   const name = safeText(payload.name, '', 30)
   const ingredients = Array.isArray(payload.ingredients) ? payload.ingredients.slice(0, 50).map(sanitizeRecipeIngredient).filter(Boolean) : []
   const steps = Array.isArray(payload.steps) ? payload.steps.slice(0, 20).map((step) => safeText(step, '', 200)).filter(Boolean) : []
@@ -712,7 +771,7 @@ function sanitizeCustomRecipe(payload = {}) {
     name,
     time: Math.min(600, Math.max(1, Math.round(safeNumber(payload.time, 30, 600)))),
     calories: Math.round(safeNumber(payload.calories, 0, 5000)),
-    imageFileId: safeUploadedRecipeImage(payload.imageFileId),
+    imageFileId,
     theme: 'custom',
     base: Math.min(20, Math.max(1, Math.round(safeNumber(payload.base, 2, 20)))),
     ingredients,
@@ -720,8 +779,9 @@ function sanitizeCustomRecipe(payload = {}) {
   }
 }
 
-async function removeCloudFile(fileId) {
-  if (!safeUploadedRecipeImage(fileId)) return
+// Deletes a recipe image only when its stored uploader namespace matches; legacy flat paths are DB-trusted only.
+async function removeCloudFile(fileId, ownerOpenId = '', allowLegacy = false) {
+  if (!isCallerUpload(fileId, ownerOpenId, 'recipe-image') && !(allowLegacy && isLegacyRecipeImage(fileId))) return
   try {
     await cloud.deleteFile({ fileList: [fileId] })
   } catch (error) {
@@ -736,8 +796,8 @@ function householdRecipeImageId(householdId, recipeId) {
 // Saves one family-visible image override for a public recipe and removes the replaced cloud file.
 async function saveHouseholdRecipeImage(householdId, openId, recipeIdInput, imageFileIdInput) {
   const recipeId = safeText(recipeIdInput, '', 120)
-  const imageFileId = safeUploadedRecipeImage(imageFileIdInput)
-  if (!recipeId || !imageFileId) throw new Error('请选择要上传的做菜图片')
+  if (!recipeId || !imageFileIdInput) throw new Error('请选择要上传的做菜图片')
+  const imageFileId = await validateUploadedRecipeImage(imageFileIdInput, openId)
   let recipe = null
   try {
     recipe = (await recipeCollection.doc(recipeId).get()).data
@@ -753,9 +813,11 @@ async function saveHouseholdRecipeImage(householdId, openId, recipeIdInput, imag
     if (!isMissingDocument(error)) throw error
   }
   await householdRecipeImageCollection.doc(documentId).set({
-    data: { householdId, recipeId, imageFileId, updatedByOpenId: openId, updatedAt: db.serverDate() },
+    data: { householdId, recipeId, imageFileId, imageUploadedByOpenId: openId, updatedByOpenId: openId, updatedAt: db.serverDate() },
   })
-  if (previous && previous.imageFileId && previous.imageFileId !== imageFileId) await removeCloudFile(previous.imageFileId)
+  if (previous && previous.imageFileId && previous.imageFileId !== imageFileId) {
+    await removeCloudFile(previous.imageFileId, previous.imageUploadedByOpenId, !previous.imageUploadedByOpenId)
+  }
   return { recipeId, imageFileId, catalogImageFileId: safeText(recipe.imageFileId, '', 300), hasHouseholdImage: true }
 }
 
@@ -772,7 +834,7 @@ async function deleteHouseholdRecipeImage(householdId, recipeIdInput) {
   }
   if (!previous || previous.householdId !== householdId) throw new Error('家庭图片不存在')
   await householdRecipeImageCollection.doc(documentId).remove()
-  await removeCloudFile(previous.imageFileId)
+  await removeCloudFile(previous.imageFileId, previous.imageUploadedByOpenId, !previous.imageUploadedByOpenId)
   let recipe = null
   try {
     recipe = (await recipeCollection.doc(recipeId).get()).data
@@ -784,7 +846,6 @@ async function deleteHouseholdRecipeImage(householdId, recipeIdInput) {
 
 // Creates or updates a recipe that is visible only inside the current household.
 async function saveCustomRecipe(householdId, openId, payload = {}) {
-  const clean = sanitizeCustomRecipe(payload)
   const requestedId = safeText(payload.id, '', 120)
   const id = requestedId || `custom-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
   let previous = null
@@ -796,17 +857,27 @@ async function saveCustomRecipe(householdId, openId, payload = {}) {
     }
     if (!previous || previous.householdId !== householdId) throw new Error('自定义餐谱不存在')
   }
+  const requestedImageFileId = safeText(payload.imageFileId, '', 300)
+  const keepsPreviousImage = Boolean(previous && requestedImageFileId && requestedImageFileId === previous.imageFileId)
+  const imageFileId = keepsPreviousImage
+    ? previous.imageFileId
+    : requestedImageFileId ? await validateUploadedRecipeImage(requestedImageFileId, openId) : ''
+  const imageUploadedByOpenId = keepsPreviousImage ? previous.imageUploadedByOpenId || '' : imageFileId ? openId : ''
+  const clean = sanitizeCustomRecipe(payload, imageFileId)
   await customRecipeCollection.doc(id).set({
     data: {
       ...clean,
       householdId,
+      imageUploadedByOpenId,
       createdByOpenId: previous && previous.createdByOpenId || openId,
       createdAt: previous && previous.createdAt || db.serverDate(),
       updatedByOpenId: openId,
       updatedAt: db.serverDate(),
     },
   })
-  if (previous && previous.imageFileId && previous.imageFileId !== clean.imageFileId) await removeCloudFile(previous.imageFileId)
+  if (previous && previous.imageFileId && previous.imageFileId !== clean.imageFileId) {
+    await removeCloudFile(previous.imageFileId, previous.imageUploadedByOpenId, !previous.imageUploadedByOpenId)
+  }
   return publicRecipe({ _id: id, ...clean }, true)
 }
 
@@ -829,7 +900,7 @@ async function deleteCustomRecipe(householdId, openId, idInput) {
     state.selectedIds = state.selectedIds.filter((recipeId) => recipeId !== id)
     await writeState(householdId, state, openId)
   }
-  await removeCloudFile(recipe.imageFileId)
+  await removeCloudFile(recipe.imageFileId, recipe.imageUploadedByOpenId, !recipe.imageUploadedByOpenId)
   return { id }
 }
 
@@ -1031,11 +1102,15 @@ exports.main = async (event = {}) => {
 
   try {
     const readActions = ['bootstrap']
-    const writeActions = ['saveState', 'applyPatch', 'resetState', 'generateShopping', 'completePurchase', 'cookSelected', 'scanReceipt', 'saveCustomRecipe', 'deleteCustomRecipe', 'saveHouseholdRecipeImage', 'deleteHouseholdRecipeImage']
+    const writeActions = ['saveState', 'applyPatch', 'resetState', 'generateShopping', 'completePurchase', 'cookSelected', 'createUploadPath', 'scanReceipt', 'saveCustomRecipe', 'deleteCustomRecipe', 'saveHouseholdRecipeImage', 'deleteHouseholdRecipeImage']
     if (readActions.includes(event.action)) await requirePermission(OPENID, 'kitchen:read')
     else if (writeActions.includes(event.action)) await requirePermission(OPENID, 'kitchen:write')
 
     const householdId = await resolveHouseholdId(OPENID)
+
+    if (event.action === 'createUploadPath') {
+      return { success: true, data: createUploadPath(OPENID, event.kind, event.extension) }
+    }
 
     if (event.action === 'bootstrap') {
       let state = await readState(householdId)

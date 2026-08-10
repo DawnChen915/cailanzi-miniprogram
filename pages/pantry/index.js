@@ -73,13 +73,15 @@ function assertReceiptImagePath(filePath) {
   if (extension && ['webp', 'gif', 'bmp', 'heic', 'heif'].includes(extension.toLowerCase())) throw new Error('暂只支持 JPG 或 PNG 小票图片')
 }
 
-// Uploads one temporary receipt image for cloud OCR and returns its cloud file ID.
-function uploadReceiptImage(filePath) {
+// Requests a caller-scoped path from the server, then uploads one temporary receipt image for OCR.
+async function uploadReceiptImage(filePath) {
   if (!wx.cloud || !filePath) return Promise.reject(new Error('当前微信基础库不支持云开发'))
   const extension = (filePath.match(/\.(png|jpg|jpeg)$/i) || [])[1] || 'jpg'
+  const issued = await callCloud('kitchen', 'createUploadPath', { kind: 'receipt', extension })
+  if (!issued || !issued.cloudPath) throw new Error('无法创建安全的小票上传路径')
   return new Promise((resolve, reject) => {
     wx.cloud.uploadFile({
-      cloudPath: `receipts/${Date.now()}-${Math.random().toString(16).slice(2)}.${extension.toLowerCase()}`,
+      cloudPath: issued.cloudPath,
       filePath,
       success: ({ fileID }) => resolve(fileID),
       fail: reject,

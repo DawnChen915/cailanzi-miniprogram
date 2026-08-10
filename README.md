@@ -112,6 +112,8 @@ node scripts/configure-local.mjs
 
 首次部署时，依次右键 `auth`、`household`、`kitchen`、`reminders`、`recommendations` 云函数目录，选择“上传并部署：云端安装依赖”。`kitchen` 云函数包含 `config.json`，用于声明 `ocr.printedText` 云调用权限；`reminders` 的 `config.json` 会声明订阅消息云调用权限并创建每 10 分钟触发一次的定时器。使用“扫小票入库”前，需要确认当前云环境已支持 OCR 云调用。小票图片会先在客户端压缩，云函数只接受 2MB 以内的 JPG/PNG，并在识别后尽力删除临时云文件。真实小票 OCR 会记录到当前用户的 `users` 文档里，默认每人每天最多识别 30 次，用于控制免费额度和异常调用。调试解析规则时，可以在云函数测试里调用 `kitchen` 的 `scanReceipt`，直接传 `{ "action": "scanReceipt", "lines": ["生菜 400g", "鸡腿肉 260克", "2x 鸡蛋", "大米 1袋", "青椒 半斤"] }`，这种文本调试不会调用 OCR，也不会消耗每日额度。启用订单或管理后台时，再部署 `orders`、`admin`。
 
+安全更新后，小票和菜谱图片必须先调用 `kitchen/createUploadPath` 获取绑定当前微信用户的上传路径，云函数会在保存或删除前复核路径、文件大小和图片格式。部署本版本时需同步更新小程序端和 `kitchen` 云函数；重新部署 `household` 后请重新生成家庭邀请，新的邀请会使该家庭此前的邀请链接失效。
+
 建议在云数据库为以下查询创建复合索引：`household_members(householdId, status)`、`custom_recipes(householdId, updatedAt desc)`、`operation_logs(householdId, createdAt desc)`、`cooking_history(householdId, createdAt desc)`、`family_activities(householdId, createdAt desc)`、`meal_wishes(householdId, targetDate, recipeId)`。所有新增集合继续保持“仅管理端可读写”，小程序端不直接访问。
 
 ## 临期提醒模板配置

@@ -212,10 +212,11 @@ async function dispatchReminders() {
 }
 
 exports.main = async (event = {}) => {
-  if (event.TriggerName === 'dispatch-reminders-every-ten-minutes') {
+  const { OPENID } = cloud.getWXContext()
+  // Timer invocations have no user OPENID; requiring that property prevents clients spoofing TriggerName.
+  if (!OPENID && event.TriggerName === 'dispatch-reminders-every-ten-minutes') {
     try { return { success: true, data: await dispatchReminders() } } catch (error) { return { success: false, message: error.message || '提醒任务失败' } }
   }
-  const { OPENID } = cloud.getWXContext()
   if (!OPENID) return { success: false, message: '无法识别当前微信用户' }
   try {
     await requireActiveUser(OPENID)

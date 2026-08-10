@@ -4,7 +4,6 @@ const crypto = require('crypto')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 
 const db = cloud.database()
-const command = db.command
 const households = db.collection('households')
 const members = db.collection('household_members')
 const invites = db.collection('household_invites')
@@ -246,18 +245,40 @@ async function createInvite(openId) {
   const membership = await ensureHousehold(openId)
   const count = await memberCount(membership.householdId)
   const household = await readDocument(households, membership.householdId)
-  if (count >= Number(household && household.maxMembers || 6)) throw new Error('家庭成员已达到上限')
+  const remainingSlots = Math.max(0, Number(household && household.maxMembers || 6) - count)
+  if (!remainingSlots) throw new Error('家庭成员已达到上限')
   const token = crypto.randomBytes(18).toString('hex')
-  await invites.doc(token).set({
-    data: {
-      householdId: membership.householdId,
-      inviterOpenId: openId,
-      status: 'active',
-      uses: 0,
-      maxUses: 6,
-      expiresAt: new Date(Date.now() + 7 * 86400000),
-      createdAt: db.serverDate(),
-    },
+  const expiresAt = new Date(Date.now() + 7 * 86400000)
+  // The household document is the shared capacity lock; issuing a new token invalidates older links.
+  await db.runTransaction(async (transaction) => {
+    const householdRef = transaction.collection('households').doc(membership.householdId)
+    const currentHousehold = (await householdRef.get()).data
+    if (!currentHousehold || currentHousehold.status !== 'active') throw new Error('家庭已不存在')
+    const currentInviteStillActive = Boolean(currentHousehold.activeInviteToken)
+      && new Date(currentHousehold.inviteExpiresAt || 0).getTime() > Date.now()
+    const issuedRemaining = currentInviteStillActive
+      ? Math.min(remainingSlots, Math.max(0, Number(currentHousehold.inviteRemaining || 0)))
+      : remainingSlots
+    if (!issuedRemaining) throw new Error('家庭成员已达到上限')
+    await transaction.collection('household_invites').doc(token).set({
+      data: {
+        householdId: membership.householdId,
+        inviterOpenId: openId,
+        status: 'active',
+        uses: 0,
+        maxUses: issuedRemaining,
+        expiresAt,
+        createdAt: db.serverDate(),
+      },
+    })
+    await householdRef.update({
+      data: {
+        activeInviteToken: token,
+        inviteRemaining: issuedRemaining,
+        inviteExpiresAt: expiresAt,
+        updatedAt: db.serverDate(),
+      },
+    })
   })
   return { token, expiresInDays: 7 }
 }
@@ -269,6 +290,8 @@ async function validInvite(token) {
   if (Number(invite.uses || 0) >= Number(invite.maxUses || 1)) throw new Error('邀请使用次数已达上限')
   const household = await readDocument(households, invite.householdId)
   if (!household || household.status !== 'active') throw new Error('家庭已不存在')
+  if (!household.activeInviteToken || household.activeInviteToken !== safeText(token, '', 80)) throw new Error('邀请已更新，请让家人重新生成')
+  if (Number(household.inviteRemaining || 0) <= 0) throw new Error('家庭成员已达到上限')
   return { invite, household }
 }
 
@@ -294,24 +317,74 @@ async function archiveCurrentHousehold(openId, membership) {
   }
 }
 
+// Invalidates outstanding capacity snapshots after a member leaves or is removed.
+async function invalidateHouseholdInvite(householdId) {
+  if (!householdId) return
+  await households.doc(householdId).update({
+    data: { activeInviteToken: '', inviteRemaining: 0, inviteExpiresAt: null, updatedAt: db.serverDate() },
+  })
+}
+
 async function acceptInvite(openId, token) {
   const { invite, household } = await validInvite(token)
   const current = await activeMember(openId)
   if (current && current.householdId === invite.householdId) return publicHousehold(openId)
-  if (await memberCount(invite.householdId) >= Number(household.maxMembers || 6)) throw new Error('家庭成员已达到上限')
-  await archiveCurrentHousehold(openId, current)
-  await members.doc(openId).set({
-    data: {
-      householdId: invite.householdId,
-      openId,
-      role: 'member',
-      status: 'active',
-      joinedAt: db.serverDate(),
-      updatedAt: db.serverDate(),
-    },
+  if (current && current.role === 'owner' && await memberCount(current.householdId) > 1) throw new Error('请先转让户主或移除其他成员')
+  const safeToken = safeText(token, '', 80)
+  // Revalidates and consumes invite capacity atomically with the membership switch.
+  const outcome = await db.runTransaction(async (transaction) => {
+    const inviteRef = transaction.collection('household_invites').doc(safeToken)
+    const householdRef = transaction.collection('households').doc(invite.householdId)
+    const memberRef = transaction.collection('household_members').doc(openId)
+    const userRef = transaction.collection('users').doc(openId)
+    const latestInvite = (await inviteRef.get()).data
+    const latestHousehold = (await householdRef.get()).data
+    let latestMember = null
+    try {
+      latestMember = (await memberRef.get()).data || null
+    } catch (error) {
+      if (!isMissingDocument(error)) throw error
+    }
+    const latestActiveMember = latestMember && latestMember.status === 'active' ? latestMember : null
+    if (latestActiveMember && latestActiveMember.householdId === invite.householdId) return { joined: false }
+    if (!latestInvite || latestInvite.status !== 'active') throw new Error('邀请已失效')
+    if (new Date(latestInvite.expiresAt).getTime() < Date.now()) throw new Error('邀请已过期')
+    if (!latestHousehold || latestHousehold.status !== 'active') throw new Error('家庭已不存在')
+    if (latestHousehold.activeInviteToken !== safeToken) throw new Error('邀请已更新，请让家人重新生成')
+    const remaining = Number(latestHousehold.inviteRemaining || 0)
+    const uses = Number(latestInvite.uses || 0)
+    const maxUses = Number(latestInvite.maxUses || 1)
+    if (remaining <= 0 || uses >= maxUses) throw new Error('家庭成员已达到上限')
+    const membershipChanged = Boolean(latestActiveMember) !== Boolean(current)
+      || Boolean(latestActiveMember && current && (latestActiveMember.householdId !== current.householdId || latestActiveMember.role !== current.role))
+    if (membershipChanged) throw new Error('家庭状态已变化，请刷新后重试')
+    if (latestActiveMember && latestActiveMember.role === 'owner') {
+      await transaction.collection('households').doc(latestActiveMember.householdId).update({
+        data: { status: 'archived', activeInviteToken: '', inviteRemaining: 0, inviteExpiresAt: null, updatedAt: db.serverDate() },
+      })
+    } else if (latestActiveMember) {
+      await transaction.collection('households').doc(latestActiveMember.householdId).update({
+        data: { activeInviteToken: '', inviteRemaining: 0, inviteExpiresAt: null, updatedAt: db.serverDate() },
+      })
+    }
+    await memberRef.set({
+      data: {
+        householdId: invite.householdId,
+        openId,
+        role: 'member',
+        status: 'active',
+        joinedAt: db.serverDate(),
+        updatedAt: db.serverDate(),
+      },
+    })
+    await userRef.update({ data: { householdId: invite.householdId, updatedAt: db.serverDate() } })
+    const nextUses = uses + 1
+    const nextRemaining = remaining - 1
+    await inviteRef.update({ data: { uses: nextUses, status: nextUses >= maxUses ? 'exhausted' : 'active', updatedAt: db.serverDate() } })
+    await householdRef.update({ data: { inviteRemaining: nextRemaining, updatedAt: db.serverDate() } })
+    return { joined: true }
   })
-  await users.doc(openId).update({ data: { householdId: invite.householdId, updatedAt: db.serverDate() } })
-  await invites.doc(safeText(token, '', 80)).update({ data: { uses: command.inc(1), updatedAt: db.serverDate() } })
+  if (!outcome.joined) return publicHousehold(openId)
   const user = await readUser(openId)
   await writeLog(invite.householdId, openId, 'member_joined', safeText(user && user.nickname, '新成员', 20))
   return publicHousehold(openId)
@@ -340,6 +413,7 @@ async function removeMember(openId, memberOpenId) {
   if (!target || target.householdId !== membership.householdId) throw new Error('成员不存在')
   const user = await readUser(targetOpenId)
   await members.doc(targetOpenId).remove()
+  await invalidateHouseholdInvite(membership.householdId)
   await createPersonalHousehold(targetOpenId, { migrateLegacy: false })
   await writeLog(membership.householdId, openId, 'member_removed', safeText(user && user.nickname, '家庭成员', 20))
   return publicHousehold(openId)
@@ -366,6 +440,7 @@ async function leaveHousehold(openId) {
   const membership = await ensureHousehold(openId)
   await archiveCurrentHousehold(openId, membership)
   await members.doc(openId).remove()
+  await invalidateHouseholdInvite(membership.householdId)
   await createPersonalHousehold(openId, { migrateLegacy: false })
   return publicHousehold(openId)
 }
