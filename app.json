@@ -23,7 +23,7 @@
     "borderStyle": "white",
     "list": [
       { "pagePath": "pages/home/index", "text": "今日" },
-      { "pagePath": "pages/pantry/index", "text": "库存" },
+      { "pagePath": "pages/pantry/index", "text": "食材" },
       { "pagePath": "pages/recipes/index", "text": "菜谱" },
       { "pagePath": "pages/shopping/index", "text": "清单" },
       { "pagePath": "pages/profile/index", "text": "我的" }

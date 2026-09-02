@@ -5,7 +5,7 @@
 
     <view class="section-card">
       <text class="section-title">不吃或需要避开的食材</text>
-      <text class="section-copy">只影响推荐，不会删除库存。</text>
+      <text class="section-copy">只影响推荐，不会删除家中食材。</text>
       <view class="chip-grid"><view wx:for="{{exclusions}}" wx:key="name" class="chip {{item.selected ? 'selected' : ''}}" data-name="{{item.name}}" bindtap="toggleExclusion">{{item.selected ? '✓ ' : ''}}{{item.name}}</view></view>
       <view class="custom-row"><input maxlength="20" value="{{customIngredient}}" placeholder="添加其他食材" bindinput="inputCustom" bindconfirm="addCustom" /><view class="add-custom" bindtap="addCustom">添加</view></view>
     </view>

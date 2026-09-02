@@ -110,6 +110,8 @@ Page({
     servings: 2,
     recipes: [],
     recipeFilters: [],
+    recipeTypes: [],
+    recipeType: 'public',
     recipeFilter: 'all',
     recipeQuery: '',
     selectedCount: 0,
@@ -118,6 +120,7 @@ Page({
     activeRecipe: null,
     activeImageSource: '',
     wishUpdating: false,
+    recordingCooking: false,
     customModalOpen: false,
     customForm: emptyCustomForm(),
     customImagePath: '',
@@ -157,9 +160,9 @@ Page({
 
   refresh(skipImageResolution = false) {
     if (typeof skipImageResolution !== 'boolean') skipImageResolution = false
-    const view = store.recipesView(this.data.recipeFilter, this.data.recipeQuery)
+    const view = store.recipesView(this.data.recipeFilter, this.data.recipeQuery, this.data.recipeType)
     const recipes = view.recipes.map((recipe, index) => decorateRecipe(recipe, index === 0))
-    const data = { servings: view.servings, recipes, recipeFilters: view.recipeFilters, selectedCount: view.selectedCount, hiddenPreferenceCount: view.hiddenPreferenceCount }
+    const data = { servings: view.servings, recipes, recipeFilters: view.recipeFilters, recipeTypes: view.recipeTypes, selectedCount: view.selectedCount, hiddenPreferenceCount: view.hiddenPreferenceCount }
     if (this.data.modalOpen && this.data.activeRecipe) {
       data.activeRecipe = decorateRecipe(store.recipeDetail(this.data.activeRecipe.id))
       data.activeImageSource = data.activeRecipe && data.activeRecipe.imageSource || ''
@@ -207,6 +210,12 @@ Page({
 
   filterRecipes(event) {
     this.setData({ recipeFilter: event.currentTarget.dataset.id }, () => this.refresh())
+  },
+
+  switchRecipeType(event) {
+    const recipeType = event.currentTarget.dataset.id
+    if (!['public', 'private'].includes(recipeType)) return
+    this.setData({ recipeType, recipeFilter: 'all' }, () => this.refresh())
   },
 
   searchRecipes(event) {
@@ -384,7 +393,7 @@ Page({
       await store.saveCustomRecipe(this.data.customForm, imageFileId)
       this.setData({ customModalOpen: false, customForm: emptyCustomForm(), customImagePath: '' })
       this.setTabBarHidden(false)
-      wx.showToast({ title: editing ? '餐谱已更新' : '餐谱已保存', icon: 'success' })
+      wx.showToast({ title: editing ? '私房菜已更新' : '私房菜已保存', icon: 'success' })
     } catch (error) {
       if (uploadedFileId && wx.cloud && wx.cloud.deleteFile) wx.cloud.deleteFile({ fileList: [uploadedFileId], fail: () => {} })
       wx.showToast({ title: error.message || '保存失败', icon: 'none' })
@@ -397,7 +406,7 @@ Page({
     const recipe = this.data.activeRecipe
     if (!recipe || !recipe.custom) return
     wx.showModal({
-      title: '删除自定义餐谱',
+      title: '删除私房菜',
       content: `确定删除“${recipe.name}”吗？删除后家庭成员也无法再看到。`,
       confirmText: '删除',
       confirmColor: '#b44134',
@@ -406,7 +415,7 @@ Page({
         try {
           await store.deleteCustomRecipe(recipe.id)
           this.closeModal()
-          wx.showToast({ title: '餐谱已删除', icon: 'success' })
+          wx.showToast({ title: '私房菜已删除', icon: 'success' })
         } catch (error) {
           wx.showToast({ title: error.message || '删除失败', icon: 'none' })
         }
@@ -453,7 +462,7 @@ Page({
     if (!await authStore.requirePermission('kitchen:write')) return
     try {
       const count = store.generateShopping()
-      wx.showToast({ title: count ? '已生成采购清单' : '库存充足，无需采购', icon: 'none' })
+      wx.showToast({ title: count ? '已复制缺少的主要食材' : '所选菜谱的主要食材家中都有', icon: 'none' })
       wx.switchTab({ url: '/pages/shopping/index' })
     } catch (error) {
       wx.showToast({ title: error.message, icon: 'none' })
@@ -461,43 +470,27 @@ Page({
   },
 
   async cookSelected() {
+    if (this.data.recordingCooking) return
     if (!await authStore.requirePermission('kitchen:write')) return
     const plan = store.cookPlan()
     if (!plan.selected.length) return wx.showToast({ title: '请先选择菜谱', icon: 'none' })
-    if (plan.incomplete.length) {
-      wx.showModal({
-        title: '食材还没有备齐',
-        content: `${plan.incomplete.map((recipe) => recipe.name).join('、')}仍缺食材，过期库存不会计入可用数量。`,
-        confirmText: '生成清单',
-        cancelText: '返回检查',
-        success: ({ confirm }) => { if (confirm) this.generateShopping() },
-      })
-      return
-    }
     wx.showModal({
-      title: '确认完成做菜',
-      content: `${plan.selected.map((recipe) => recipe.name).join('、')}将按 ${plan.servings} 人份扣减库存。`,
-      confirmText: '确认扣减',
-      success: ({ confirm }) => {
+      title: '记为做过',
+      content: `记录${plan.selected.map((recipe) => recipe.name).join('、')}，并清空本次选菜。家中食材不会发生变化。`,
+      confirmText: '确认记录',
+      success: async ({ confirm }) => {
         if (!confirm) return
-        store.applyCookSelected(plan.selected)
-        wx.showModal({
-          title: '做菜完成',
-          content: '库存已按所选菜谱扣减，本次选菜也已清空。如实际没有做，可以立即撤销。',
-          confirmText: '完成',
-          cancelText: '撤销扣减',
-          success: async ({ confirm, cancel }) => {
-            if (cancel && store.undoLastCook()) wx.showToast({ title: '已恢复库存', icon: 'success' })
-            if (confirm) {
-              try {
-                await preferenceStore.recordCooking(plan.selected.map((recipe) => recipe.id), plan.servings)
-                await householdStore.refresh({ force: true })
-              } catch (error) {
-                wx.showToast({ title: '库存已更新，家庭动态记录失败', icon: 'none' })
-              }
-            }
-          },
-        })
+        this.setData({ recordingCooking: true })
+        try {
+          await preferenceStore.recordCooking(plan.selected.map((recipe) => recipe.id), plan.servings)
+          store.applyCookSelected(plan.selected)
+          householdStore.refresh({ force: true }).catch(() => {})
+          wx.showToast({ title: '已记为做过', icon: 'success' })
+        } catch (error) {
+          wx.showToast({ title: '记录失败，本次选菜已保留', icon: 'none' })
+        } finally {
+          this.setData({ recordingCooking: false })
+        }
       },
     })
   },

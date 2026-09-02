@@ -2,12 +2,13 @@
   <view class="recipes-hero" style="padding-top: {{headerPaddingTop}}px;">
     <image class="recipes-hero-bg" src="/assets/backgrounds/recipes-header.jpg" mode="aspectFill" />
     <view class="recipes-hero-content">
-      <text class="recipes-title">今晚菜单</text>
-      <text class="recipes-subtitle">从家中库存里，精选几道刚好能做的菜</text>
+      <text class="recipes-title">菜谱</text>
+      <text class="recipes-subtitle">主要食材在家，就可以轻松开火</text>
     </view>
   </view>
 
   <view class="recipe-tools">
+    <view class="recipe-type-tabs"><view wx:for="{{recipeTypes}}" wx:key="id" class="recipe-type-tab {{recipeType === item.id ? 'selected' : ''}}" data-id="{{item.id}}" bindtap="switchRecipeType"><text>{{item.label}}</text><text class="recipe-type-count">{{item.count}}</text></view></view>
     <view class="search-serving-row">
       <view class="recipe-search"><view class="search-icon"><image src="/assets/icons/search.svg" mode="aspectFit" /></view><input value="{{recipeQuery}}" placeholder="搜索菜名、食材" bindinput="searchRecipes" /></view>
       <view class="servings-controls" aria-label="调整用餐人数">
@@ -22,15 +23,16 @@
   </view>
 
   <view class="recipe-section-heading">
-    <view class="section-title-wrap"><view class="section-title-line"></view><text>主厨推荐</text></view>
-    <view class="private-recipe-action" bindtap="openCustomRecipe"><image src="/assets/icons/plus.svg" mode="aspectFit" /><text>私房菜</text></view>
+    <view class="section-title-wrap"><view class="section-title-line"></view><text>{{recipeType === 'private' ? '我家私房菜' : '精选菜谱'}}</text></view>
+    <view wx:if="{{recipeType === 'private'}}" class="private-recipe-action" bindtap="openCustomRecipe"><image src="/assets/icons/plus.svg" mode="aspectFit" /><text>新增私房菜</text></view>
   </view>
 
   <view class="recipe-grid">
     <view wx:for="{{recipes}}" wx:key="id" class="recipe-card-slot {{item.featured ? 'featured' : ''}}"><recipe-card recipe="{{item}}" featured="{{item.featured}}" bind:detail="openRecipe" bind:select="toggleRecipe" bind:wish="toggleWish" /></view>
   </view>
   <view wx:if="{{!recipes.length}}" class="recipe-empty">
-    <text>{{recipeQuery || recipeFilter !== 'all' ? '没有符合条件的菜谱，换个筛选试试。' : hiddenPreferenceCount ? '当前菜谱都被忌口或减少推荐规则隐藏了。' : '菜谱暂时没有加载成功，请稍后重试。'}}</text>
+    <text>{{recipeQuery || recipeFilter !== 'all' ? '没有符合条件的菜谱，换个筛选试试。' : recipeType === 'private' ? '还没有私房菜，先记录一道家里的拿手菜吧。' : hiddenPreferenceCount ? '当前菜谱都被忌口或减少推荐规则隐藏了。' : '菜谱暂时没有加载成功，请稍后重试。'}}</text>
+    <view wx:if="{{recipeType === 'private' && !recipeQuery && recipeFilter === 'all'}}" class="empty-preference-action" bindtap="openCustomRecipe">新增私房菜</view>
     <view wx:if="{{hiddenPreferenceCount && !recipeQuery && recipeFilter === 'all'}}" class="empty-preference-action" bindtap="goPreferences">调整推荐偏好</view>
   </view>
 </view>
@@ -40,7 +42,7 @@
     <view class="selected-count {{selectedCount ? 'active' : ''}}">{{selectedCount}}</view>
     <view class="selected-copy"><text class="selected-title">{{selectedCount ? '已选 ' + selectedCount + ' 道' : '今晚菜单'}}</text><text class="selected-hint">{{selectedCount ? '准备开始做菜' : '请选择菜品'}}</text></view>
   </view>
-  <view class="action-grid"><view class="secondary-control {{!selectedCount ? 'disabled' : ''}}" bindtap="cookSelected"><text>完成做菜</text></view><view class="primary-control {{!selectedCount ? 'disabled' : ''}}" bindtap="generateShopping"><image class="action-symbol" src="/assets/icons/shopping.svg" mode="aspectFit" /><text>生成清单</text></view></view>
+  <view class="action-grid"><view class="secondary-control {{!selectedCount || recordingCooking ? 'disabled' : ''}}" bindtap="cookSelected"><text>{{recordingCooking ? '记录中' : '记为做过'}}</text></view><view class="primary-control {{!selectedCount ? 'disabled' : ''}}" bindtap="generateShopping"><image class="action-symbol" src="/assets/icons/shopping.svg" mode="aspectFit" /><text>复制缺少食材</text></view></view>
 </view>
 
 <view wx:if="{{modalOpen}}" class="modal-mask" bindtap="closeModal">
@@ -50,10 +52,10 @@
       <image wx:if="{{activeImageSource}}" class="detail-photo" src="{{activeImageSource}}" mode="aspectFill" binderror="handleDetailImageError" />
       <image wx:else class="detail-photo" src="{{activeRecipe.coverPath}}" mode="aspectFill" />
       <view class="detail-meta"><text>{{activeRecipe.time}} 分钟</text><text>{{activeRecipe.servings}} 人份</text><text wx:if="{{activeRecipe.calories}}">{{activeRecipe.caloriesEstimated ? '约 ' : ''}}{{activeRecipe.calories}} 千卡/人</text><text wx:if="{{activeRecipe.custom}}" class="custom-label">家庭自建</text><text wx:elif="{{activeRecipe.hasHouseholdImage}}" class="custom-label">家庭图片</text></view>
-      <view wx:if="{{activeRecipe.custom}}" class="custom-manage-row"><view bindtap="editCustomRecipe">编辑餐谱</view><view class="delete" bindtap="deleteCustomRecipe">删除</view></view>
+      <view wx:if="{{activeRecipe.custom}}" class="custom-manage-row"><view bindtap="editCustomRecipe">编辑私房菜</view><view class="delete" bindtap="deleteCustomRecipe">删除</view></view>
       <view wx:else class="custom-manage-row household-image-row"><view bindtap="changeHouseholdRecipeImage">{{publicImageUploading ? '上传中…' : activeRecipe.hasHouseholdImage ? '更换家庭图片' : '上传家庭做菜图片'}}</view><view wx:if="{{activeRecipe.hasHouseholdImage}}" class="delete" bindtap="deleteHouseholdRecipeImage">移除</view></view>
       <view class="wish-banner {{activeRecipe.wantedByMe ? 'active' : ''}}" data-id="{{activeRecipe.id}}" bindtap="toggleWish"><view><text class="wish-banner-title">{{activeRecipe.wantedByMe ? '我也想吃这道菜' : '想让家人知道你想吃？'}}</text><text class="wish-banner-copy">{{activeRecipe.wishCount ? activeRecipe.wishCount + ' 位家人今天想吃' : '点一下会出现在家庭动态中'}}</text></view><text class="wish-banner-action">{{activeRecipe.wantedByMe ? '已想吃 ✓' : '我想吃'}}</text></view>
-      <view class="preference-actions"><view class="preference-action {{activeRecipe.liked ? 'active' : ''}}" data-reaction="like" bindtap="rateRecipe">{{activeRecipe.liked ? '喜欢 ✓' : '喜欢'}}</view><view class="preference-action {{activeRecipe.disliked ? 'negative' : ''}}" data-reaction="dislike" bindtap="rateRecipe">{{activeRecipe.disliked ? '不喜欢 ✓' : '不喜欢'}}</view><view class="preference-action" bindtap="hideRecipe">减少推荐</view></view>
+      <view wx:if="{{!activeRecipe.custom}}" class="preference-actions"><view class="preference-action {{activeRecipe.liked ? 'active' : ''}}" data-reaction="like" bindtap="rateRecipe">{{activeRecipe.liked ? '喜欢 ✓' : '喜欢'}}</view><view class="preference-action {{activeRecipe.disliked ? 'negative' : ''}}" data-reaction="dislike" bindtap="rateRecipe">{{activeRecipe.disliked ? '不喜欢 ✓' : '不喜欢'}}</view><view class="preference-action" bindtap="hideRecipe">减少推荐</view></view>
       <view class="detail-section"><text class="detail-title">所需食材</text><view wx:for="{{activeRecipe.ingredientsView}}" wx:key="id" class="ingredient-row"><view class="ingredient-name"><view class="ingredient-marker"><image wx:if="{{item.iconPath}}" src="{{item.iconPath}}" mode="aspectFit" /><text wx:else>{{item.categoryEmoji}}</text></view><text>{{item.name}}</text></view><text>{{item.amountText}}</text></view></view>
       <view class="detail-section"><text class="detail-title">做法步骤</text><view wx:for="{{activeRecipe.steps}}" wx:for-index="stepIndex" wx:key="*this" class="step-row"><text class="step-index">{{stepIndex + 1}}</text><text class="step-copy">{{item}}</text></view></view>
     </scroll-view>
@@ -63,7 +65,7 @@
 
 <view wx:if="{{customModalOpen}}" class="modal-mask" bindtap="closeCustomModal">
   <view class="custom-recipe-modal" catchtap="noop">
-    <view class="modal-head custom-modal-head"><text>{{customForm.id ? '编辑自定义餐谱' : '新建自定义餐谱'}}</text><view class="close-control" aria-label="关闭" bindtap="closeCustomModal"><image src="/assets/icons/close.svg" mode="aspectFit" /></view></view>
+    <view class="modal-head custom-modal-head"><text>{{customForm.id ? '编辑私房菜' : '新建私房菜'}}</text><view class="close-control" aria-label="关闭" bindtap="closeCustomModal"><image src="/assets/icons/close.svg" mode="aspectFit" /></view></view>
     <scroll-view class="custom-form-scroll" scroll-y enhanced show-scrollbar="{{false}}">
       <view class="photo-editor" bindtap="chooseCustomImage">
         <image wx:if="{{customForm.imagePreview}}" src="{{customForm.imagePreview}}" mode="aspectFill" />
@@ -71,7 +73,7 @@
       </view>
       <view wx:if="{{customForm.imagePreview}}" class="remove-photo" bindtap="removeCustomImage">移除图片</view>
 
-      <view class="custom-field"><text class="custom-field-label">餐谱名称</text><input value="{{customForm.name}}" maxlength="30" placeholder="例如：妈妈的红烧肉" data-field="name" bindinput="inputCustomForm" /></view>
+      <view class="custom-field"><text class="custom-field-label">私房菜名称</text><input value="{{customForm.name}}" maxlength="30" placeholder="例如：妈妈的红烧肉" data-field="name" bindinput="inputCustomForm" /></view>
       <view class="custom-inline-fields">
         <view class="custom-field"><text class="custom-field-label">用时（分钟）</text><input type="number" value="{{customForm.time}}" data-field="time" bindinput="inputCustomForm" /></view>
         <view class="custom-field"><text class="custom-field-label">基础份数（人）</text><input type="number" value="{{customForm.base}}" data-field="base" bindinput="inputCustomForm" /></view>
@@ -96,6 +98,6 @@
       </view>
       <view class="custom-form-bottom-space"></view>
     </scroll-view>
-    <view class="custom-form-actions"><view class="secondary-control" bindtap="closeCustomModal">取消</view><view class="primary-control {{customSaving ? 'disabled' : ''}}" bindtap="saveCustomRecipe">{{customSaving ? '保存中…' : '保存餐谱'}}</view></view>
+    <view class="custom-form-actions"><view class="secondary-control" bindtap="closeCustomModal">取消</view><view class="primary-control {{customSaving ? 'disabled' : ''}}" bindtap="saveCustomRecipe">{{customSaving ? '保存中…' : '保存私房菜'}}</view></view>
   </view>
 </view>

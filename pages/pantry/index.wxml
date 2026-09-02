@@ -2,12 +2,19 @@
   <view class="pantry-hero" style="padding-top: {{headerPaddingTop}}px;">
     <image class="pantry-hero-bg" src="/assets/backgrounds/pantry-header.jpg" mode="aspectFill" />
     <view class="pantry-hero-content">
-      <page-heading title="我的库存" action-icon="plus" action-aria-label="添加食材" action-variant="primary" show-illustration="{{false}}" bind:action="openAdd" />
+      <view class="pantry-top-actions">
+        <view class="pantry-add-control" role="button" aria-label="添加食材" bindtap="openAdd" hover-class="action-hover"><image src="/assets/icons/plus.svg" mode="aspectFit" /></view>
+      </view>
       <view class="receipt-scan-entry {{scanningReceipt ? 'scanning' : ''}}" bindtap="scanReceipt" hover-class="receipt-scan-hover">
-        <view class="receipt-scan-main"><view class="receipt-scan-icon"><image src="/assets/icons/scan.svg" mode="aspectFit" /></view><text class="receipt-scan-title">{{scanningReceipt ? '正在识别' : '扫小票入库'}}</text></view>
+        <view class="receipt-scan-main"><view class="receipt-scan-icon"><image src="/assets/icons/scan.svg" mode="aspectFit" /></view><view class="receipt-scan-copy"><text class="receipt-scan-title">{{scanningReceipt ? '正在识别' : '扫小票入库'}}</text><text class="receipt-scan-subtitle">拍小票，快速录入</text></view></view>
         <image class="receipt-scan-arrow" src="/assets/icons/chevron-right.svg" mode="aspectFit" />
       </view>
     </view>
+  </view>
+
+  <view wx:if="{{expiredCount}}" class="expiry-management surface">
+    <view class="expiry-management-copy"><text class="expiry-management-title">{{expiredCount}} 件物品已过期</text><text class="expiry-management-tip">可逐项继续保留，或清空其余过期物品</text></view>
+    <view class="expiry-clear-control" bindtap="clearExpiredPantry">一键清空</view>
   </view>
 
   <scroll-view class="filters" scroll-x enhanced show-scrollbar="{{false}}">
@@ -16,22 +23,34 @@
     </view>
   </scroll-view>
 
+  <view class="pantry-list-toolbar">
+    <text class="pantry-list-title">食材清单</text>
+    <picker class="pantry-sort-picker" range="{{pantrySortOptions}}" range-key="label" value="{{pantrySortIndex}}" bindchange="pickPantrySort">
+      <view class="pantry-sort-control"><text>{{pantrySortLabel}}</text><text class="pantry-sort-arrow">⌄</text></view>
+    </picker>
+  </view>
+
   <view class="surface pantry-list {{!pantry.length ? 'is-empty' : ''}}">
-    <view wx:for="{{pantry}}" wx:key="id" class="pantry-row">
+    <view wx:for="{{pantry}}" wx:key="id" class="pantry-row {{item.statusClass}}">
       <view class="pantry-summary" data-id="{{item.id}}" bindtap="openEdit" hover-class="row-hover">
         <view class="food-marker {{item.category}}"><image wx:if="{{item.iconPath}}" class="ingredient-icon" src="{{item.iconPath}}" mode="aspectFit" /><text wx:else class="category-emoji">{{item.categoryEmoji}}</text></view>
-        <view class="pantry-copy"><text class="pantry-name">{{item.name}}</text><text class="pantry-meta">{{item.locationText}} · {{item.status}}<text wx:if="{{item.unitWeightText}}"> · {{item.unitWeightText}}</text></text></view>
-        <!-- <image class="pantry-edit-icon" src="/assets/icons/edit.svg" mode="aspectFit" /> -->
+        <view class="pantry-copy">
+          <text class="pantry-name">{{item.name}}</text>
+          <text wx:if="{{item.status}}" class="pantry-status {{item.statusClass}}">{{item.status}}</text>
+          <text class="pantry-meta">{{item.listMetaText}}</text>
+        </view>
+        <view class="pantry-trailing">
+          <view class="pantry-amount-row"><text class="pantry-amount {{item.amountMissing ? 'missing' : ''}}">{{item.amountText}}</text><image class="pantry-row-arrow" src="/assets/icons/chevron-right.svg" mode="aspectFit" /></view>
+          <text wx:if="{{item.canKeepExpired}}" class="retain-expired-control" data-id="{{item.id}}" catchtap="retainExpiredPantry">继续保留</text>
+        </view>
       </view>
-      <text class="pantry-value">{{item.quantityText}}</text>
-      <view class="stepper"><view class="step-control" data-id="{{item.id}}" data-delta="-1" bindtap="adjustPantry">−</view><view class="step-control" data-id="{{item.id}}" data-delta="1" bindtap="adjustPantry">＋</view></view>
     </view>
     <view wx:if="{{!pantry.length}}" class="empty-state {{metrics.total ? 'filtered-empty' : ''}}">
       <view wx:if="{{!metrics.total}}" class="empty-visual"><image class="empty-image" src="/assets/empty-states/empty-pantry.png" mode="aspectFit" /></view>
       <text class="empty-kicker">{{metrics.total ? '分类暂无内容' : '从常备食材开始'}}</text>
       <text class="empty-title">{{metrics.total ? '这个分类还没有食材' : '先放几样常备食材进来'}}</text>
       <text class="empty-copy">{{metrics.total ? '这个分类暂时为空，可以手动添加。' : '可以手动添加，也可以从常见食材快速开始。'}}</text>
-      <view class="empty-actions {{metrics.total ? 'single' : ''}}"><view class="secondary-control" bindtap="openAdd">添加一种</view><view wx:if="{{!metrics.total}}" class="primary-control" bindtap="openQuickSetup">快速建立库存</view></view>
+      <view class="empty-actions {{metrics.total ? 'single' : ''}}"><view class="secondary-control" bindtap="openAdd">添加一种</view><view wx:if="{{!metrics.total}}" class="primary-control" bindtap="openQuickSetup">快速添加食材</view></view>
     </view>
   </view>
 </view>
@@ -40,7 +59,7 @@
   <view class="quick-setup-modal" catchtap="noop">
     <view class="modal-handle"></view>
     <view class="quick-setup-head">
-      <view class="quick-setup-heading"><text class="quick-setup-kicker">快速开始</text><text class="quick-setup-title">选择常备食材</text><text class="quick-setup-copy">加入后可随时修改数量。</text></view>
+      <view class="quick-setup-heading"><text class="quick-setup-kicker">快速开始</text><text class="quick-setup-title">选择常备食材</text><text class="quick-setup-copy">将按默认数量入库，加入后可逐项修改。</text></view>
       <view class="quick-close" aria-label="关闭" bindtap="closeQuickSetup"><image src="/assets/icons/close.svg" mode="aspectFit" /></view>
     </view>
     <scroll-view class="quick-setup-scroll" scroll-y enhanced show-scrollbar="{{false}}">
@@ -49,7 +68,7 @@
           <text class="quick-check">{{item.checked ? '✓' : ''}}</text>
           <image class="quick-icon" src="{{item.iconPath}}" mode="aspectFit" />
           <text class="quick-name">{{item.name}}</text>
-          <text class="quick-amount">{{item.quantity}}{{item.unit}}</text>
+          <text class="quick-amount">加入管理</text>
         </view>
       </view>
     </scroll-view>
@@ -75,7 +94,7 @@
       <view class="receipt-stat"><text class="receipt-stat-number">{{receiptCandidates.length}}</text><text class="receipt-stat-label">项食材</text></view>
       <view class="receipt-overview-copy">
         <text class="receipt-overview-title">{{receiptCandidates.length ? '小票识别完成' : '暂未识别到食材'}}</text>
-        <text class="receipt-overview-tip">{{receiptCandidates.length ? '数量与分类已自动填写' : '可重新识别或手动补录'}}</text>
+        <text class="receipt-overview-tip">{{receiptCandidates.length ? '确认名称、数量、分类与存放方式' : '可重新识别或手动补录'}}</text>
         <text wx:if="{{receiptQuotaText}}" class="receipt-quota">{{receiptQuotaText}}</text>
       </view>
       <view class="receipt-tool-actions">
@@ -92,13 +111,13 @@
             <view class="candidate-remove" data-index="{{index}}" bindtap="removeReceiptCandidate">移除</view>
           </view>
           <view class="candidate-meta">
-            <input class="candidate-quantity" type="digit" value="{{item.quantity}}" data-index="{{index}}" data-field="quantity" bindinput="inputReceiptCandidate" />
+            <view class="candidate-quantity"><input type="digit" value="{{item.quantity}}" data-index="{{index}}" data-field="quantity" maxlength="8" bindinput="inputReceiptCandidate" /><text>数量</text></view>
             <picker class="candidate-picker" range="{{unitOptions}}" data-index="{{index}}" bindchange="pickReceiptUnit"><view>{{item.unit}} ›</view></picker>
             <picker class="candidate-picker" range="{{categoryOptions}}" range-key="label" data-index="{{index}}" bindchange="pickReceiptCategory"><view>{{item.categoryLabel}} ›</view></picker>
             <picker class="candidate-picker" range="{{locationLabels}}" data-index="{{index}}" bindchange="pickReceiptLocation"><view>{{item.locationLabel}} ›</view></picker>
           </view>
           <view class="candidate-note">
-            <text class="candidate-confidence {{item.reviewClass}}">{{item.confidenceText}}</text>
+            <text class="candidate-confidence {{item.reviewClass}}">{{item.excludedFromPantry ? '调味品不入库' : item.confidenceText}}</text>
             <text class="candidate-source">{{item.rawText}}</text>
           </view>
         </view>
@@ -130,20 +149,31 @@
     <view class="modal-head"><text>{{modalTitle}}</text><view class="close-control" aria-label="关闭" bindtap="closeModal"><image src="/assets/icons/close.svg" mode="aspectFit" /></view></view>
     <scroll-view class="form-scroll" scroll-y enhanced show-scrollbar="{{false}}">
       <input class="field" placeholder="食材名称" maxlength="20" value="{{form.name}}" data-field="name" bindinput="inputForm" />
-      <view class="form-row"><input class="quantity-field" type="digit" value="{{form.quantity}}" data-field="quantity" bindinput="inputForm" /><picker class="unit-picker" range="{{unitOptions}}" bindchange="pickUnit"><view>{{form.unit}} ›</view></picker></view>
-      <view class="advanced-toggle" bindtap="toggleFormAdvanced"><text>{{formAdvancedOpen ? '收起更多设置' : '保质期、存放位置等（可选）'}}</text><text>{{formAdvancedOpen ? '⌃' : '⌄'}}</text></view>
-      <view wx:if="{{formAdvancedOpen}}" class="advanced-fields">
-        <input class="field" type="digit" placeholder="库存预警值（低于此数提醒补货）" value="{{form.threshold}}" data-field="threshold" bindinput="inputForm" />
-        <picker range="{{categoryOptions}}" range-key="label" bindchange="pickCategory"><view class="field picker-field">{{formCategoryLabel}} ›</view></picker>
-        <view wx:if="{{formUnitWeightVisible}}" class="unit-weight-card">
-          <view class="unit-weight-row"><view class="unit-weight-copy"><text class="unit-weight-title">单个估重</text><text class="unit-weight-subtitle">用于和菜谱中的克数自动换算</text></view><view class="unit-weight-input"><input type="digit" value="{{form.unitWeight}}" data-field="unitWeight" bindinput="inputForm" /><text>克/{{form.unit}}</text></view></view>
-          <text class="unit-weight-hint">{{formUnitWeightHint}}</text>
+      <view class="amount-fields">
+        <view class="amount-input-wrap"><input class="field amount-input" type="digit" placeholder="入库数量" maxlength="8" value="{{form.quantity}}" data-field="quantity" bindinput="inputForm" /><text class="amount-input-label">数量</text></view>
+        <picker range="{{unitOptions}}" bindchange="pickUnit"><view class="field picker-field amount-unit">{{formUnitLabel}} ›</view></picker>
+      </view>
+      <picker range="{{categoryOptions}}" range-key="label" bindchange="pickCategory"><view class="field picker-field">{{formCategoryLabel}} ›</view></picker>
+      <picker range="{{locationLabels}}" bindchange="pickLocation"><view class="field picker-field">{{formLocationLabel}} ›</view></picker>
+      <picker mode="date" start="{{dateMinimum}}" end="{{dateMaximum}}" value="{{form.stockedAt}}" bindchange="pickStockedAt"><view class="field picker-field">入库日期：{{form.stockedAt}} ›</view></picker>
+      <view class="shelf-life-card">
+        <view class="shelf-life-head"><view><text class="shelf-life-title">保质期</text><text class="shelf-life-optional">可选</text></view><text wx:if="{{form.productionDate || form.shelfLifeValue || form.legacyExpiryDate}}" class="clear-date" bindtap="clearShelfLife">清除</text></view>
+        <view class="shelf-life-fields">
+          <picker class="shelf-life-production" mode="date" start="{{dateMinimum}}" end="{{dateMaximum}}" value="{{form.productionDate}}" bindchange="pickProductionDate"><view class="field picker-field">{{form.productionDate ? '生产日期：' + form.productionDate : '选择生产日期'}} ›</view></picker>
+          <input class="field shelf-life-value" type="number" maxlength="4" value="{{form.shelfLifeValue}}" placeholder="保质时长" bindinput="inputShelfLifeValue" />
+          <picker class="shelf-life-unit" range="{{shelfLifeUnitOptions}}" range-key="label" bindchange="pickShelfLifeUnit"><view class="field picker-field">{{formShelfLifeUnitLabel}} ›</view></picker>
         </view>
-        <picker range="{{locationLabels}}" bindchange="pickLocation"><view class="field picker-field">{{formLocationLabel}} ›</view></picker>
-        <view class="date-row">
-          <picker class="date-picker" mode="date" start="{{dateMinimum}}" end="{{dateMaximum}}" value="{{form.expireDate}}" bindchange="pickExpireDate"><view class="field picker-field">{{form.expireDate || '选择到期日期（可选）'}} ›</view></picker>
-          <view wx:if="{{form.expireDate}}" class="clear-date" bindtap="clearExpireDate">清除</view>
-        </view>
+        <text wx:if="{{formExpiryDate}}" class="shelf-life-result">保质期至：{{formExpiryDate}}</text>
+        <text wx:elif="{{form.legacyExpiryDate}}" class="shelf-life-result legacy">旧记录到期日：{{form.legacyExpiryDate}}</text>
+        <text wx:else class="shelf-life-help">生产日期和保质时长需同时填写；月份和年份按自然日历计算。</text>
+      </view>
+      <view class="storage-advice-card">
+        <text class="storage-advice-title">{{formStorageAdvice.hasMethodAdvice ? '权威存放建议' : '存放提示'}}</text>
+        <text class="storage-advice-main">{{formStorageAdvice.methodLabel}} {{formStorageAdvice.temperature}}<text wx:if="{{formStorageAdvice.range}}"> · 建议 {{formStorageAdvice.range}}</text></text>
+        <text class="storage-advice-tip">{{formStorageAdvice.tip}}</text>
+        <text wx:if="{{formRecommendedUseBy}}" class="storage-advice-date">建议食用期：{{formRecommendedUseBy}}</text>
+        <view wx:if="{{formStorageAdvice.sourceText}}" class="storage-advice-source-row"><text class="storage-advice-source">{{formStorageAdvice.sourceText}}</text><text class="storage-source-action" data-url="{{formStorageAdvice.sourceUrl}}" bindtap="copyStorageSource">复制来源</text></view>
+        <text class="storage-advice-disclaimer">明确保质期以包装标注为准，建议日期不构成安全保证。</text>
       </view>
     </scroll-view>
     <view class="modal-actions"><view wx:if="{{editingPantryId}}" class="danger-control delete-control" bindtap="deletePantry">删除</view><view class="primary-control save-control" bindtap="savePantry">{{editingPantryId ? '保存修改' : '确认入库'}}</view></view>

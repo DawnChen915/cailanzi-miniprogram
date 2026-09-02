@@ -1,4 +1,4 @@
-const { store, categories, categoryOrder, units, dateAfter } = require('../../services/kitchen-store')
+const { store, categories, categoryOrder, units } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
 const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
 const { showShareMenu, createShareAppMessage, createShareTimeline } = require('../../utils/share')
@@ -42,8 +42,6 @@ Page({
     categoryOptions: categoryOrder.map((id) => ({ id, label: categories[id].label })),
     unitOptions: units,
     purchaseModalOpen: false,
-    purchaseExpireDate: '',
-    purchaseDateMaximum: dateAfter(3650),
     shoppingPosterHeight: 1800,
     savingShoppingPoster: false,
   },
@@ -76,7 +74,7 @@ Page({
     if (!await authStore.requirePermission('kitchen:write')) return
     try {
       const count = store.generateShopping()
-      wx.showToast({ title: count ? '采购清单已更新' : '库存充足，无需采购', icon: 'none' })
+      wx.showToast({ title: count ? '缺少食材已更新' : '所选菜谱的主要食材家中都有', icon: 'none' })
     } catch (error) {
       wx.showToast({ title: error.message, icon: 'none' })
     }
@@ -154,26 +152,21 @@ Page({
     if (!await authStore.requirePermission('kitchen:write')) return
     const plan = store.purchasePlan()
     if (!plan.selected.length) return wx.showToast({ title: '请先勾选已经买到的食材', icon: 'none' })
-    if (plan.hasPerishable) {
-      this.setTabBarHidden(true)
-      this.setData({ purchaseModalOpen: true, purchaseExpireDate: '' })
-      return
-    }
-    this.finishPurchase()
+    this.setTabBarHidden(true)
+    this.setData({ purchaseModalOpen: true })
   },
 
-  pickPurchaseExpireDate(event) { this.setData({ purchaseExpireDate: event.detail.value }) },
-  clearPurchaseExpireDate() { this.setData({ purchaseExpireDate: '' }) },
   closePurchaseModal() {
     this.setData({ purchaseModalOpen: false })
     this.setTabBarHidden(false)
   },
 
-  finishPurchase() {
+  finishPurchase(event) {
     try {
-      const count = store.completePurchase({ expireDate: this.data.purchaseExpireDate })
+      const addToPantry = event.currentTarget.dataset.add === 'true'
+      const result = store.completePurchase({ addToPantry })
       this.closePurchaseModal()
-      wx.showToast({ title: `已入库 ${count} 项`, icon: 'success' })
+      wx.showToast({ title: addToPantry ? `已清除 ${result.completed} 项，新增 ${result.added} 种食材` : `已清除 ${result.completed} 项`, icon: 'success' })
     } catch (error) {
       wx.showToast({ title: error.message, icon: 'none' })
     }

@@ -134,7 +134,7 @@ Page({
     if (!await authStore.requirePermission('kitchen:write')) return
     wx.showModal({
       title: '清空厨房数据',
-      content: '这会清空当前库存、采购清单和已选菜谱，并同步到云端。',
+      content: '这会清空当前家中食材、采购清单和已选菜谱，并同步到云端。',
       success: ({ confirm }) => {
         if (!confirm) return
         store.resetData()
@@ -146,13 +146,13 @@ Page({
   // Enables WeChat forwarding from the profile page while landing recipients on home.
   onShareAppMessage() {
     return createShareAppMessage({
-      title: '菜篮子：家庭库存和菜谱小助手',
+      title: '菜篮子：家中食材和菜谱小助手',
       path: '/pages/home/index',
     })
   },
 
   // Enables sharing the app entry to Moments.
   onShareTimeline() {
-    return createShareTimeline({ title: '菜篮子：家庭库存和菜谱小助手' })
+    return createShareTimeline({ title: '菜篮子：家中食材和菜谱小助手' })
   },
 })

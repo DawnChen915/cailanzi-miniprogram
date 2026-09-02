@@ -3,6 +3,15 @@ const { authStore } = require('./auth-store')
 const { householdStore } = require('./household-store')
 const { preferenceStore } = require('./preference-store')
 const { ingredientIconPath } = require('../utils/ingredient-icons')
+const {
+  buildStorageFields,
+  calculateShelfLifeExpiryDate,
+  effectiveUseByDate,
+  explicitExpiryDate,
+  storageAdviceFor,
+  storageAdviceView,
+  todayText,
+} = require('../utils/storage-advice')
 
 const CLOUD_REFRESH_INTERVAL_MS = 60 * 1000
 
@@ -19,11 +28,17 @@ const categories = {
   seasoning: { label: '调味', emoji: '🧂' },
   herb: { label: '药材', emoji: '🌿' },
   aquatic: { label: '水产', emoji: '🐟' },
+  snack: { label: '零食', emoji: '🍪' },
   other: { label: '其他', emoji: '🧺' },
 }
 
-const categoryOrder = ['vegetable', 'fruit', 'meat', 'dairy', 'staple', 'seasoning', 'herb', 'aquatic', 'other']
-const units = ['克', '千克', '斤', '毫升', '升', '个', '根', '颗', '盒', '瓶']
+const categoryOrder = ['vegetable', 'fruit', 'meat', 'dairy', 'staple', 'snack', 'seasoning', 'herb', 'aquatic', 'other']
+const managedCategoryOrder = categoryOrder.filter((id) => id !== 'seasoning')
+const units = [
+  '克', '千克', '斤', '毫升', '升',
+  '个', '根', '颗', '枚', '只', '把', '捆', '束', '瓣', '片', '块', '条', '张', '串',
+  '盒', '瓶', '袋', '包', '罐', '听', '份', '盘', '碗', '杯', '桶', '箱', '提', '板', '卷',
+]
 const locationOptions = [
   { id: 'fridge', label: '冷藏' },
   { id: 'freezer', label: '冷冻' },
@@ -32,36 +47,44 @@ const locationOptions = [
 const ingredientAliases = {
   番茄: '西红柿',
   番茄果: '西红柿',
+  马铃薯: '土豆',
+  青瓜: '黄瓜',
   青菜: '小青菜',
   生菜球: '生菜',
   葱: '小葱',
   蒜: '大蒜',
+  蒜头: '大蒜',
   姜: '生姜',
+  姜块: '生姜',
   五花: '五花肉',
   鸡腿: '鸡腿肉',
+  鲜鸡蛋: '鸡蛋',
   鸡蛋类: '鸡蛋',
+  嫩豆腐: '豆腐',
+  老豆腐: '豆腐',
 }
 
-// Defines safe count-to-weight estimates only for ingredients with a meaningful household count unit.
-const ingredientUnitProfiles = {
-  tomato: { names: ['西红柿', '番茄'], countUnit: '个', gramsPerUnit: 200 },
-  potato: { names: ['土豆'], countUnit: '个', gramsPerUnit: 200 },
-  onion: { names: ['洋葱'], countUnit: '个', gramsPerUnit: 250 },
-  pepper: { names: ['青椒', '青红椒', '彩椒'], countUnit: '个', gramsPerUnit: 120 },
-  carrot: { names: ['胡萝卜'], countUnit: '根', gramsPerUnit: 150 },
-  cucumber: { names: ['黄瓜'], countUnit: '根', gramsPerUnit: 200 },
-  eggplant: { names: ['茄子'], countUnit: '根', gramsPerUnit: 300 },
-  zucchini: { names: ['西葫芦'], countUnit: '根', gramsPerUnit: 300 },
-  'bitter-melon': { names: ['苦瓜'], countUnit: '根', gramsPerUnit: 300 },
-  corn: { names: ['玉米'], countUnit: '根', gramsPerUnit: 250 },
+// Maps common legacy names to recipe IDs without carrying old quantity estimates forward.
+const ingredientIdNames = {
+  tomato: ['西红柿', '番茄'],
+  potato: ['土豆'],
+  onion: ['洋葱'],
+  pepper: ['青椒', '青红椒', '彩椒'],
+  carrot: ['胡萝卜'],
+  cucumber: ['黄瓜'],
+  eggplant: ['茄子'],
+  zucchini: ['西葫芦'],
+  'bitter-melon': ['苦瓜'],
+  corn: ['玉米'],
 }
 
-const ingredientProfileIdByName = Object.entries(ingredientUnitProfiles).reduce((result, [ingredientId, profile]) => {
-  profile.names.forEach((name) => { result[ingredientNameKey(name)] = ingredientId })
+const ingredientIdByName = Object.entries(ingredientIdNames).reduce((result, [ingredientId, names]) => {
+  names.forEach((name) => { result[ingredientNameKey(name)] = ingredientId })
   return result
 }, {})
 
 const ingredientCategoryKeywords = [
+  { category: 'snack', words: ['零食', '饼干', '曲奇', '薯片', '薯条', '糖果', '巧克力', '坚果', '果冻', '辣条', '蛋糕', '威化', '海苔', '爆米花'] },
   { category: 'herb', words: ['药材', '枸杞', '红枣', '党参', '黄芪', '当归', '莲子', '百合', '茯苓', '淮山', '陈皮', '甘草', '西洋参', '人参'] },
   { category: 'fruit', words: ['水果', '苹果', '香蕉', '橙子', '橘子', '柑', '葡萄', '草莓', '蓝莓', '西瓜', '哈密瓜', '猕猴桃', '火龙果', '芒果', '菠萝', '凤梨', '桃', '梨', '柚子', '樱桃', '山竹', '荔枝', '龙眼', '鲜枣'] },
 ]
@@ -69,18 +92,16 @@ const ingredientCategoryKeywords = [
 const perishableCategories = ['vegetable', 'fruit', 'meat', 'dairy', 'aquatic']
 
 const quickPantryItems = [
-  { id: 'quick-egg', name: '鸡蛋', quantity: 6, unit: '个', category: 'dairy', location: 'fridge', threshold: 2 },
-  { id: 'quick-tomato', name: '西红柿', quantity: 500, unit: '克', category: 'vegetable', location: 'fridge', threshold: 100 },
-  { id: 'quick-potato', name: '土豆', quantity: 500, unit: '克', category: 'vegetable', location: 'room', threshold: 100 },
-  { id: 'quick-pepper', name: '青椒', quantity: 300, unit: '克', category: 'vegetable', location: 'fridge', threshold: 100 },
-  { id: 'quick-pork', name: '猪肉', quantity: 500, unit: '克', category: 'meat', location: 'freezer', threshold: 100 },
-  { id: 'quick-chicken', name: '鸡腿肉', quantity: 500, unit: '克', category: 'meat', location: 'freezer', threshold: 100 },
-  { id: 'quick-rice', name: '大米', quantity: 2, unit: '千克', category: 'staple', location: 'room', threshold: 0.5 },
-  { id: 'quick-oil', name: '食用油', quantity: 1, unit: '升', category: 'seasoning', location: 'room', threshold: 0.2 },
-  { id: 'quick-soy', name: '生抽', quantity: 500, unit: '毫升', category: 'seasoning', location: 'room', threshold: 100 },
-  { id: 'quick-garlic', name: '大蒜', quantity: 200, unit: '克', category: 'vegetable', location: 'room', threshold: 50 },
-  { id: 'quick-onion', name: '洋葱', quantity: 500, unit: '克', category: 'vegetable', location: 'room', threshold: 100 },
-  { id: 'quick-lettuce', name: '生菜', quantity: 300, unit: '克', category: 'vegetable', location: 'fridge', threshold: 100 },
+  { id: 'quick-egg', name: '鸡蛋', category: 'dairy', location: 'fridge' },
+  { id: 'quick-tomato', name: '西红柿', category: 'vegetable', location: 'room' },
+  { id: 'quick-potato', name: '土豆', category: 'vegetable', location: 'room' },
+  { id: 'quick-pepper', name: '青椒', category: 'vegetable', location: 'fridge' },
+  { id: 'quick-pork', name: '猪肉', category: 'meat', location: 'freezer' },
+  { id: 'quick-chicken', name: '鸡腿肉', category: 'meat', location: 'freezer' },
+  { id: 'quick-rice', name: '大米', category: 'staple', location: 'room' },
+  { id: 'quick-garlic', name: '大蒜', category: 'vegetable', location: 'room' },
+  { id: 'quick-onion', name: '洋葱', category: 'vegetable', location: 'room' },
+  { id: 'quick-lettuce', name: '生菜', category: 'vegetable', location: 'fridge' },
 ].map((item) => ({ ...item, iconPath: ingredientIconPath(item.name) }))
 
 function categoryEmoji(category) {
@@ -101,7 +122,7 @@ function dateAfter(days) {
 }
 
 function defaultState() {
-  return { pantry: [], shopping: [], selectedIds: [], servings: 2, version: 1 }
+  return { pantry: [], shopping: [], selectedIds: [], servings: 2, schemaVersion: 3, version: 1 }
 }
 
 function safeText(value, fallback = '', maxLength = 80) {
@@ -121,20 +142,71 @@ function safeDate(value) {
   return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? text : ''
 }
 
+function shelfLifeFields(form = {}) {
+  const rawProductionDate = String(form.productionDate || '').trim()
+  const rawValue = String(form.shelfLifeValue == null ? '' : form.shelfLifeValue).trim()
+  const shelfLifeUnit = ['day', 'month', 'year'].includes(form.shelfLifeUnit) ? form.shelfLifeUnit : 'day'
+  const hasShelfLifeInput = Boolean(rawProductionDate || rawValue)
+  if (!hasShelfLifeInput) {
+    return {
+      productionDate: '',
+      shelfLifeValue: 0,
+      shelfLifeUnit: '',
+      labelExpiryDate: safeDate(form.legacyExpiryDate || form.labelExpiryDate || form.expireDate),
+    }
+  }
+  if (!safeDate(rawProductionDate)) throw new Error('请选择有效的生产日期')
+  const shelfLifeValue = Number(rawValue)
+  if (!Number.isInteger(shelfLifeValue) || shelfLifeValue < 1) throw new Error('保质时长需填写正整数')
+  const limits = { day: 3650, month: 120, year: 10 }
+  if (shelfLifeValue > limits[shelfLifeUnit]) throw new Error(`保质时长不能超过${limits[shelfLifeUnit]}${{ day: '天', month: '个月', year: '年' }[shelfLifeUnit]}`)
+  const labelExpiryDate = calculateShelfLifeExpiryDate(rawProductionDate, shelfLifeValue, shelfLifeUnit)
+  if (!labelExpiryDate) throw new Error('无法计算保质期，请检查填写内容')
+  return { productionDate: rawProductionDate, shelfLifeValue, shelfLifeUnit, labelExpiryDate }
+}
+
+function expirySignature(item = {}) {
+  return [safeDate(item.productionDate), Number(item.shelfLifeValue || 0), item.shelfLifeUnit || '', explicitExpiryDate(item)].join('|')
+}
+
 function normalizeState(input) {
   const source = input && typeof input === 'object' ? input : defaultState()
-  const pantry = Array.isArray(source.pantry) ? source.pantry.slice(0, 500).map((item, index) => ({
-    id: safeText(item && item.id, `pantry-${Date.now()}-${index}`, 120),
-    ingredientId: safeText(item && item.ingredientId, `custom-${index}`, 120),
-    name: safeText(item && item.name, '未命名食材', 40),
-    category: categoryOrder.includes(item && item.category) ? item.category : 'other',
-    quantity: safeNumber(item && item.quantity),
-    unit: units.includes(item && item.unit) ? item.unit : '个',
-    unitWeight: safeNumber(item && item.unitWeight, 0, 10000),
-    location: locationOptions.some((option) => option.id === (item && item.location)) ? item.location : 'fridge',
-    expireDate: safeDate(item && item.expireDate),
-    threshold: safeNumber(item && item.threshold),
-  })) : []
+  const pantry = Array.isArray(source.pantry) ? source.pantry.slice(0, 500).map((item, index) => {
+    const name = safeText(item && item.name, '未命名食材', 40)
+    const legacyExpireDate = safeDate(item && item.expireDate)
+    const stockedAt = safeDate(item && item.stockedAt)
+    const suggested = buildStorageFields(name, {
+      stockedAt: stockedAt || todayText(),
+      storageMethod: item && (item.storageMethod || item.location),
+      labelExpiryDate: safeDate(item && item.labelExpiryDate) || legacyExpireDate,
+    })
+    const productionDate = safeDate(item && item.productionDate)
+    const shelfLifeUnit = ['day', 'month', 'year'].includes(item && item.shelfLifeUnit) ? item.shelfLifeUnit : ''
+    const shelfLifeValue = Math.round(safeNumber(item && item.shelfLifeValue, 0, 3650))
+    const calculatedExpiryDate = calculateShelfLifeExpiryDate(productionDate, shelfLifeValue, shelfLifeUnit)
+    const labelExpiryDate = calculatedExpiryDate || safeDate(item && item.labelExpiryDate) || legacyExpireDate
+    return {
+      id: safeText(item && item.id, `pantry-${Date.now()}-${index}`, 120),
+      ingredientId: safeText(item && item.ingredientId, `custom-${index}`, 120),
+      name,
+      category: categoryOrder.includes(item && item.category) ? item.category : 'other',
+      ...(item && Object.prototype.hasOwnProperty.call(item, 'quantity') ? { quantity: safeNumber(item.quantity) } : {}),
+      ...(item && units.includes(item.unit) ? { unit: item.unit } : {}),
+      ...(item && Object.prototype.hasOwnProperty.call(item, 'unitWeight') ? { unitWeight: safeNumber(item.unitWeight, 0, 10000) } : {}),
+      ...(item && Object.prototype.hasOwnProperty.call(item, 'location') ? { location: locationOptions.some((option) => option.id === item.location) ? item.location : suggested.storageMethod } : {}),
+      ...(item && Object.prototype.hasOwnProperty.call(item, 'expireDate') ? { expireDate: legacyExpireDate } : {}),
+      ...(item && Object.prototype.hasOwnProperty.call(item, 'threshold') ? { threshold: safeNumber(item.threshold) } : {}),
+      stockedAt,
+      storageMethod: suggested.storageMethod,
+      storageAdviceId: safeText(item && item.storageAdviceId, suggested.storageAdviceId, 120),
+      recommendedUseBy: safeDate(item && item.recommendedUseBy) || (stockedAt ? suggested.recommendedUseBy : ''),
+      labelExpiryDate,
+      productionDate: calculatedExpiryDate ? productionDate : '',
+      shelfLifeValue: calculatedExpiryDate ? shelfLifeValue : 0,
+      shelfLifeUnit: calculatedExpiryDate ? shelfLifeUnit : '',
+      expiryReminderIgnored: Boolean(labelExpiryDate && item && item.expiryReminderIgnored),
+    }
+  }) : []
   const shopping = Array.isArray(source.shopping) ? source.shopping.slice(0, 500).map((item, index) => ({
     id: safeText(item && item.id, `shopping-${index}`, 160),
     ingredientId: safeText(item && item.ingredientId, `custom-${index}`, 120),
@@ -151,6 +223,7 @@ function normalizeState(input) {
     shopping,
     selectedIds: Array.isArray(source.selectedIds) ? source.selectedIds.slice(0, 50).map((id) => safeText(id, '', 120)).filter(Boolean) : [],
     servings: Math.min(8, Math.max(1, Math.round(safeNumber(source.servings, 2, 8)))),
+    schemaVersion: 3,
     version: Math.max(1, Math.round(safeNumber(source.version, 1, 1000000000))),
   }
 }
@@ -176,20 +249,23 @@ function collectionPatch(before = [], after = []) {
 function buildStatePatch(before, after) {
   const pantry = collectionPatch(before && before.pantry, after && after.pantry)
   const shopping = collectionPatch(before && before.shopping, after && after.shopping)
+  const beforeSelected = new Set(before && before.selectedIds || [])
+  const afterSelected = new Set(after && after.selectedIds || [])
   const patch = {
     pantryUpserts: pantry.upserts,
     pantryDeletes: pantry.deletes,
     shoppingUpserts: shopping.upserts,
     shoppingDeletes: shopping.deletes,
+    selectedAdds: Array.from(afterSelected).filter((id) => !beforeSelected.has(id)),
+    selectedDeletes: Array.from(beforeSelected).filter((id) => !afterSelected.has(id)),
   }
-  if (!sameValue(before && before.selectedIds, after && after.selectedIds)) patch.selectedIds = (after.selectedIds || []).slice()
   if (Number(before && before.servings) !== Number(after && after.servings)) patch.servings = Number(after.servings)
   return patch
 }
 
 function patchEmpty(patch) {
   const count = (value) => Array.isArray(value) ? value.length : 0
-  return !patch || (!count(patch.pantryUpserts) && !count(patch.pantryDeletes) && !count(patch.shoppingUpserts) && !count(patch.shoppingDeletes) && !Object.prototype.hasOwnProperty.call(patch, 'selectedIds') && !Object.prototype.hasOwnProperty.call(patch, 'servings'))
+  return !patch || (!count(patch.pantryUpserts) && !count(patch.pantryDeletes) && !count(patch.shoppingUpserts) && !count(patch.shoppingDeletes) && !count(patch.selectedAdds) && !count(patch.selectedDeletes) && !Object.prototype.hasOwnProperty.call(patch, 'selectedIds') && !Object.prototype.hasOwnProperty.call(patch, 'servings'))
 }
 
 function mergeEntityPatch(firstUpserts = [], firstDeletes = [], nextUpserts = [], nextDeletes = []) {
@@ -206,8 +282,23 @@ function mergeStatePatches(first, next) {
   const pantry = mergeEntityPatch(first.pantryUpserts, first.pantryDeletes, next.pantryUpserts, next.pantryDeletes)
   const shopping = mergeEntityPatch(first.shoppingUpserts, first.shoppingDeletes, next.shoppingUpserts, next.shoppingDeletes)
   const merged = { pantryUpserts: pantry.upserts, pantryDeletes: pantry.deletes, shoppingUpserts: shopping.upserts, shoppingDeletes: shopping.deletes }
-  if (Object.prototype.hasOwnProperty.call(next, 'selectedIds')) merged.selectedIds = next.selectedIds.slice()
-  else if (Object.prototype.hasOwnProperty.call(first, 'selectedIds')) merged.selectedIds = first.selectedIds.slice()
+  if (Object.prototype.hasOwnProperty.call(next, 'selectedIds')) {
+    merged.selectedIds = next.selectedIds.slice()
+  } else if (Object.prototype.hasOwnProperty.call(first, 'selectedIds')) {
+    const selected = new Set(first.selectedIds)
+    ;(next.selectedDeletes || []).forEach((id) => selected.delete(id))
+    ;(next.selectedAdds || []).forEach((id) => selected.add(id))
+    merged.selectedIds = Array.from(selected)
+  } else {
+    const selection = mergeEntityPatch(
+      (first.selectedAdds || []).map((id) => ({ id })),
+      first.selectedDeletes || [],
+      (next.selectedAdds || []).map((id) => ({ id })),
+      next.selectedDeletes || [],
+    )
+    merged.selectedAdds = selection.upserts.map((item) => item.id)
+    merged.selectedDeletes = selection.deletes
+  }
   if (Object.prototype.hasOwnProperty.call(next, 'servings')) merged.servings = next.servings
   else if (Object.prototype.hasOwnProperty.call(first, 'servings')) merged.servings = first.servings
   return merged
@@ -225,14 +316,12 @@ function applyStatePatch(input, patch) {
   state.pantry = patchCollection(state.pantry, patch.pantryUpserts, patch.pantryDeletes)
   state.shopping = patchCollection(state.shopping, patch.shoppingUpserts, patch.shoppingDeletes)
   if (Object.prototype.hasOwnProperty.call(patch, 'selectedIds')) state.selectedIds = patch.selectedIds.slice()
+  const selectedIds = new Set(state.selectedIds)
+  ;(patch.selectedDeletes || []).forEach((id) => selectedIds.delete(id))
+  ;(patch.selectedAdds || []).forEach((id) => selectedIds.add(id))
+  state.selectedIds = Array.from(selectedIds).slice(0, 50)
   if (Object.prototype.hasOwnProperty.call(patch, 'servings')) state.servings = patch.servings
   return normalizeState(state)
-}
-
-function base(quantity, unit) {
-  if (unit === '千克' || unit === '升') return quantity * 1000
-  if (unit === '斤') return quantity * 500
-  return quantity
 }
 
 function dimension(unit) {
@@ -241,60 +330,13 @@ function dimension(unit) {
   return `count:${unit}`
 }
 
-function convert(quantity, from, to) {
-  if (dimension(from) !== dimension(to)) return NaN
-  return base(quantity, from) / (to === '千克' || to === '升' ? 1000 : to === '斤' ? 500 : 1)
-}
-
-function ingredientUnitProfile(ingredientId) {
-  return ingredientUnitProfiles[ingredientId] || null
-}
-
 function canonicalIngredientIdForItem(item) {
-  const profileId = ingredientProfileIdByName[ingredientNameKey(item && item.name)]
+  const profileId = ingredientIdByName[ingredientNameKey(item && item.name)]
   return profileId || safeText(item && item.ingredientId, '', 120)
-}
-
-function ingredientUnitsCompatible(ingredientId, leftUnit, rightUnit) {
-  if (dimension(leftUnit) === dimension(rightUnit)) return true
-  const profile = ingredientUnitProfile(ingredientId)
-  if (!profile) return false
-  return (leftUnit === profile.countUnit && dimension(rightUnit) === 'mass')
-    || (rightUnit === profile.countUnit && dimension(leftUnit) === 'mass')
-}
-
-function effectiveUnitWeight(ingredientId, unit, override = 0) {
-  const profile = ingredientUnitProfile(ingredientId)
-  if (!profile || profile.countUnit !== unit) return 0
-  const customWeight = Number(override)
-  return Number.isFinite(customWeight) && customWeight > 0 ? Math.min(10000, customWeight) : profile.gramsPerUnit
-}
-
-// Converts same-dimension units exactly and supported count units through ingredient-specific estimates.
-function convertIngredientQuantity(quantity, from, to, ingredientId, unitWeight = 0) {
-  if (dimension(from) === dimension(to)) return convert(quantity, from, to)
-  const profile = ingredientUnitProfile(ingredientId)
-  if (!profile) return NaN
-  const gramsPerUnit = effectiveUnitWeight(ingredientId, profile.countUnit, unitWeight)
-  if (from === profile.countUnit && dimension(to) === 'mass') return convert(Number(quantity) * gramsPerUnit, '克', to)
-  if (dimension(from) === 'mass' && to === profile.countUnit) return base(quantity, from) / gramsPerUnit
-  return NaN
 }
 
 function pantryIngredientMatches(item, ingredientId) {
   return item && (item.ingredientId === ingredientId || canonicalIngredientIdForItem(item) === ingredientId)
-}
-
-function pantryEstimateText(item) {
-  const ingredientId = canonicalIngredientIdForItem(item)
-  const gramsPerUnit = effectiveUnitWeight(ingredientId, item && item.unit, item && item.unitWeight)
-  return gramsPerUnit ? `1${item.unit}≈${Math.round(gramsPerUnit)}克` : ''
-}
-
-function fromBase(quantity, unit) {
-  if (unit === '千克' || unit === '升') return quantity / 1000
-  if (unit === '斤') return quantity / 500
-  return quantity
 }
 
 function quantityText(quantity, unit) {
@@ -317,76 +359,17 @@ function ingredientNamesMatch(inputName, recipeName) {
   return inputKey === recipeKey || (recipeKey.length >= 2 && inputKey.includes(recipeKey))
 }
 
-function defaultThreshold(unit) {
-  if (unit === '克' || unit === '毫升') return 100
-  if (unit === '千克' || unit === '斤' || unit === '升') return 0.2
-  return 1
-}
-
-function adjustmentStep(unit) {
-  if (unit === '克' || unit === '毫升') return 50
-  if (unit === '千克' || unit === '斤' || unit === '升') return 0.1
-  return 1
-}
-
 function isEssentialIngredient(ingredient) {
-  return ingredient[2] !== 'seasoning' && !['小葱', '生姜', '大蒜'].includes(ingredientNameKey(ingredient[1]))
+  return ingredient[2] !== 'seasoning' && !['小葱', '大葱', '香葱', '生姜', '姜块', '大蒜', '蒜头'].includes(ingredientNameKey(ingredient[1]))
 }
 
 function ingredientAvailability(pantry, ingredient) {
-  const required = ingredient.quantity
-  const available = pantryAmount(pantry, ingredient.id, ingredient.unit)
+  const available = pantryHasIngredient(pantry, ingredient.id) ? 1 : 0
   return {
     ...ingredient,
     available,
-    short: Math.max(0, required - available),
-    ratio: required > 0 ? Math.min(1, available / required) : 1,
+    short: available ? 0 : 1,
   }
-}
-
-function receiptIngredientId(item) {
-  return canonicalIngredientIdForItem(item) || `name:${ingredientNameKey(item && item.name)}`
-}
-
-// Builds a canonical key so count and weight forms of supported ingredients share one shopping row.
-function receiptShoppingKey(item) {
-  const ingredientId = receiptIngredientId(item)
-  if (!ingredientId || ingredientId === 'name:') return ''
-  const category = categoryOrder.includes(item && item.category) ? item.category : 'other'
-  const unit = units.includes(item && item.unit) ? item.unit : '个'
-  const profile = ingredientUnitProfile(ingredientId)
-  const normalizedDimension = profile && (dimension(unit) === 'mass' || unit === profile.countUnit) ? 'mass' : dimension(unit)
-  return `${ingredientId}:${category}:${normalizedDimension}`
-}
-
-function receiptShoppingBaseAmount(item) {
-  const quantity = Number(item && (item.quantity !== undefined ? item.quantity : item.purchaseQuantity))
-  const unit = units.includes(item && item.unit) ? item.unit : '个'
-  const ingredientId = receiptIngredientId(item)
-  if (!Number.isFinite(quantity) || quantity <= 0) return 0
-  const profile = ingredientUnitProfile(ingredientId)
-  if (profile && unit === profile.countUnit) return quantity * effectiveUnitWeight(ingredientId, unit, item && item.unitWeight)
-  return base(quantity, unit)
-}
-
-function receiptShoppingFromBase(amount, item) {
-  const unit = units.includes(item && item.unit) ? item.unit : '个'
-  const ingredientId = receiptIngredientId(item)
-  const profile = ingredientUnitProfile(ingredientId)
-  if (profile && unit === profile.countUnit) return amount / effectiveUnitWeight(ingredientId, unit, item && item.unitWeight)
-  return fromBase(amount, unit)
-}
-
-// Totals receipt quantities in base units so equivalent units can deduct the same shopping row.
-function receiptShoppingAmounts(items = []) {
-  return items.reduce((amounts, item) => {
-    const key = receiptShoppingKey(item)
-    if (!key) return amounts
-    const quantity = receiptShoppingBaseAmount(item)
-    if (!quantity) return amounts
-    amounts[key] = (amounts[key] || 0) + quantity
-    return amounts
-  }, {})
 }
 
 function recipeMark(name) {
@@ -403,33 +386,77 @@ function recipeTypeTags(recipe) {
   return tags
 }
 
+function dateStatus(dateText) {
+  if (!dateText) return 'enough'
+  const expireAt = new Date(`${dateText}T23:59:59`).getTime()
+  if (expireAt < Date.now()) return 'expired'
+  return Math.ceil((expireAt - Date.now()) / 86400000) <= 2 ? 'expiring' : 'enough'
+}
+
 function itemStatus(item) {
-  if (item.expireDate) {
-    const expireAt = new Date(`${item.expireDate}T23:59:59`).getTime()
-    if (expireAt < Date.now()) return 'expired'
-    const diff = Math.ceil((expireAt - Date.now()) / 86400000)
-    if (diff <= 2) return 'expiring'
+  const expiryDate = explicitExpiryDate(item)
+  if (expiryDate) {
+    if (item && item.expiryReminderIgnored) return 'retained'
+    return dateStatus(expiryDate)
   }
-  return item.quantity <= item.threshold ? 'low' : 'enough'
+  return dateStatus(safeDate(item && item.recommendedUseBy)) === 'enough' ? 'enough' : 'advisory'
 }
 
 function statusText(item) {
   const status = itemStatus(item)
-  if (status === 'expired') return '已过期'
-  if (status === 'low') return '库存较少'
-  if (status === 'expiring') {
-    const days = Math.max(0, Math.ceil((new Date(`${item.expireDate}T23:59:59`).getTime() - Date.now()) / 86400000))
-    return days ? `${days}天内到期` : '今天到期'
+  if (status === 'retained') return '已保留，不再提醒'
+  if (status === 'expired') {
+    const days = Math.max(1, Math.ceil((Date.now() - new Date(`${explicitExpiryDate(item)}T23:59:59`).getTime()) / 86400000))
+    return `已过期 ${days} 天`
   }
-  return '充足'
+  if (status === 'expiring') {
+    const days = Math.max(0, Math.ceil((new Date(`${explicitExpiryDate(item)}T23:59:59`).getTime() - Date.now()) / 86400000))
+    return days ? `保质期还有${days}天` : '保质期至今天'
+  }
+  if (status === 'advisory') {
+    const date = safeDate(item && item.recommendedUseBy)
+    const days = Math.ceil((new Date(`${date}T23:59:59`).getTime() - Date.now()) / 86400000)
+    return days > 0 ? `建议${days}天内食用` : days === 0 ? '建议今天食用' : '已到建议食用期，请检查状态'
+  }
+  if (explicitExpiryDate(item)) return '保质期内'
+  return effectiveUseByDate(item) ? '建议期内' : ''
 }
 
-function pantryAmount(pantry, ingredientId, unit) {
-  return pantry.filter((item) => itemStatus(item) !== 'expired' && pantryIngredientMatches(item, ingredientId))
-    .reduce((sum, item) => {
-      const converted = convertIngredientQuantity(item.quantity, item.unit, unit, ingredientId, item.unitWeight)
-      return sum + (Number.isFinite(converted) ? converted : 0)
-    }, 0)
+const pantryStatusOrder = { expired: 0, expiring: 1, advisory: 2, enough: 3, retained: 4 }
+
+// Keeps every pantry sorting mode deterministic while retaining earlier batches as tie-breakers.
+function comparePantryItems(a, b, sortBy) {
+  const aDate = safeDate(a.stockedAt) || effectiveUseByDate(a) || ''
+  const bDate = safeDate(b.stockedAt) || effectiveUseByDate(b) || ''
+  const nameDifference = ingredientNameKey(a.name).localeCompare(ingredientNameKey(b.name))
+  if (sortBy === 'newest') return (bDate || '0000-00-00').localeCompare(aDate || '0000-00-00') || nameDifference
+  if (sortBy === 'oldest') return (aDate || '9999-12-31').localeCompare(bDate || '9999-12-31') || nameDifference
+  if (sortBy === 'name') return nameDifference || (aDate || '9999-12-31').localeCompare(bDate || '9999-12-31')
+  const statusDifference = pantryStatusOrder[itemStatus(a)] - pantryStatusOrder[itemStatus(b)]
+  return statusDifference || (aDate || '9999-12-31').localeCompare(bDate || '9999-12-31') || nameDifference
+}
+
+function isManagedPantryItem(item) {
+  return item && item.category !== 'seasoning'
+}
+
+// Excludes explicitly expired batches from recipe matching even when the user keeps them for later handling.
+function isUsablePantryItem(item) {
+  const expiryDate = explicitExpiryDate(item)
+  return isManagedPantryItem(item) && (!expiryDate || expiryDate >= todayText())
+}
+
+function pantryHasIngredient(pantry, ingredientId) {
+  return pantry.some((item) => isUsablePantryItem(item) && pantryIngredientMatches(item, ingredientId))
+}
+
+// Treats the same ingredient bought on different dates as separate pantry batches.
+function pantryHasBatch(pantry, ingredientId, name, stockedAt, ignoredId = '') {
+  const nameKey = ingredientNameKey(name)
+  const date = safeDate(stockedAt)
+  return pantry.some((item) => item.id !== ignoredId && isManagedPantryItem(item)
+    && (pantryIngredientMatches(item, ingredientId) || ingredientNameKey(item.name) === nameKey)
+    && safeDate(item.stockedAt) === date)
 }
 
 function matchRecipe(recipe, pantry, servings) {
@@ -441,12 +468,11 @@ function matchRecipe(recipe, pantry, servings) {
     unit: ingredient[4],
     essential: isEssentialIngredient(ingredient),
   })).map((need) => ingredientAvailability(pantry, need))
-  const missing = needs.filter((need) => need.short > 0.001)
+  const missing = needs.filter((need) => need.short > 0)
   const missingEssential = missing.filter((need) => need.essential)
-  const missingSeasoning = missing.filter((need) => !need.essential)
-  const totalWeight = needs.reduce((sum, need) => sum + (need.essential ? 3 : 1), 0)
-  const stockedWeight = needs.reduce((sum, need) => sum + need.ratio * (need.essential ? 3 : 1), 0)
-  const expiringIds = new Set(pantry.filter((item) => itemStatus(item) === 'expiring').map((item) => item.ingredientId))
+  const essentialNeeds = needs.filter((need) => need.essential)
+  const stockedEssential = essentialNeeds.filter((need) => need.available).length
+  const expiringIds = new Set(pantry.filter((item) => isManagedPantryItem(item) && ['expiring', 'advisory'].includes(itemStatus(item))).map((item) => item.ingredientId))
   const ready = missingEssential.length === 0
   return {
     ...recipe,
@@ -454,14 +480,11 @@ function matchRecipe(recipe, pantry, servings) {
     typeTags: recipeTypeTags(recipe),
     ready,
     missingCount: missingEssential.length,
-    missingSeasoningCount: missingSeasoning.length,
-    percentage: totalWeight ? Math.round(stockedWeight / totalWeight * 100) : 100,
+    percentage: essentialNeeds.length ? Math.round(stockedEssential / essentialNeeds.length * 100) : 100,
     usesExpiring: needs.some((need) => expiringIds.has(need.id)),
     missingText: missingEssential.length
       ? `还缺 ${missingEssential.slice(0, 2).map((need) => need.name).join('、')}${missingEssential.length > 2 ? `等${missingEssential.length}样` : ''}`
-      : missingSeasoning.length
-        ? `主料齐全，缺 ${missingSeasoning.slice(0, 2).map((need) => need.name).join('、')} 等调味`
-        : '主料和调味都已齐全',
+      : '主要食材已齐',
   }
 }
 
@@ -502,7 +525,6 @@ class KitchenStore {
     this.addRequested = false
     this.receiptScanRequested = false
     this.quickSetupRequested = false
-    this.lastCookState = null
     this.householdId = ''
     this.localBaseline = clone(this.state)
     this.pendingPatch = null
@@ -586,7 +608,7 @@ class KitchenStore {
         this.pendingPatch = null
         this.localDirty = false
         shouldUploadLocal = false
-        wx.showToast({ title: '家庭已切换，已刷新库存', icon: 'none' })
+        wx.showToast({ title: '家庭已切换，已刷新家中食材', icon: 'none' })
       } else if (data.householdId) {
         this.householdId = data.householdId
       }
@@ -739,13 +761,14 @@ class KitchenStore {
   }
 
   metrics() {
-    const matches = this.recipes.map((recipe) => matchRecipe(recipe, this.state.pantry, this.state.servings))
-    const uniqueCount = (items) => new Set(items.map((item) => item.ingredientId)).size
+    const matches = this.recipes.map((recipe) => personalizedRecipe(matchRecipe(recipe, this.state.pantry, this.state.servings)))
+    const managedPantry = this.state.pantry.filter(isManagedPantryItem)
+    const actionableExpired = managedPantry.filter((item) => itemStatus(item) === 'expired')
     return {
-      total: uniqueCount(this.state.pantry),
-      expiring: uniqueCount(this.state.pantry.filter((item) => ['expiring', 'expired'].includes(itemStatus(item)))),
-      low: uniqueCount(this.state.pantry.filter((item) => itemStatus(item) === 'low')),
-      ready: matches.filter((recipe) => recipe.ready).length,
+      total: managedPantry.length,
+      expiring: managedPantry.filter((item) => ['expired', 'expiring', 'advisory'].includes(itemStatus(item))).length,
+      expired: actionableExpired.length,
+      ready: matches.filter((recipe) => recipe.ready && (recipe.custom || (!recipe.hidden && !recipe.excluded))).length,
       shopping: this.state.shopping.length,
       purchased: this.state.shopping.filter((item) => item.checked).length,
     }
@@ -753,40 +776,67 @@ class KitchenStore {
 
   homeView() {
     const matches = this.recipes.map((recipe) => personalizedRecipe(matchRecipe(recipe, this.state.pantry, this.state.servings)))
-    const attention = this.state.pantry.filter((item) => itemStatus(item) !== 'enough')
-      .sort((a, b) => ({ expired: 0, expiring: 1, low: 2 }[itemStatus(a)] || 3) - ({ expired: 0, expiring: 1, low: 2 }[itemStatus(b)] || 3))
+    const managedPantry = this.state.pantry.filter(isManagedPantryItem)
+    const attention = managedPantry.filter((item) => ['expired', 'expiring', 'advisory'].includes(itemStatus(item)))
+      .sort((a, b) => ({ expired: 0, expiring: 1, advisory: 2 }[itemStatus(a)] || 3) - ({ expired: 0, expiring: 1, advisory: 2 }[itemStatus(b)] || 3))
       .slice(0, 4)
-      .map((item) => ({ ...item, iconPath: ingredientIconPath(item.name), categoryEmoji: categoryEmoji(item.category), status: statusText(item), quantityText: quantityText(item.quantity, item.unit) }))
+      .map((item) => ({ ...item, iconPath: ingredientIconPath(item.name), categoryEmoji: categoryEmoji(item.category), status: statusText(item), storageText: storageAdviceView(item).methodLabel }))
     const suggested = matches.filter((recipe) => !recipe.hidden && !recipe.excluded)
       .sort((a, b) => b.recommendationScore - a.recommendationScore || Number(b.ready) - Number(a.ready) || a.missingCount - b.missingCount || b.percentage - a.percentage)
       .slice(0, 3)
-    return { metrics: this.metrics(), attention, suggested, pantryEmpty: this.state.pantry.length === 0 }
+    return { metrics: this.metrics(), attention, suggested, pantryEmpty: managedPantry.length === 0 }
   }
 
-  pantryView(filter = 'all') {
-    const pantry = this.state.pantry.filter((item) => filter === 'all' || item.category === filter)
-      .sort((a, b) => ({ expired: 0, expiring: 1, low: 2, enough: 3 }[itemStatus(a)] - ({ expired: 0, expiring: 1, low: 2, enough: 3 }[itemStatus(b)])))
-      .map((item) => ({ ...item, iconPath: ingredientIconPath(item.name), categoryEmoji: categoryEmoji(item.category), status: statusText(item), statusClass: itemStatus(item), quantityText: quantityText(item.quantity, item.unit), unitWeightText: pantryEstimateText(item), locationText: (locationOptions.find((option) => option.id === item.location) || locationOptions[0]).label }))
+  pantryView(filter = 'all', sortBy = 'status') {
+    const managedPantry = this.state.pantry.filter(isManagedPantryItem)
+    const pantry = managedPantry.filter((item) => filter === 'all' || item.category === filter)
+      .sort((a, b) => comparePantryItems(a, b, sortBy))
+      .map((item) => {
+        const advice = storageAdviceView(item)
+        const useByDate = effectiveUseByDate(item)
+        const stockedAt = safeDate(item.stockedAt)
+        const hasQuantity = Object.prototype.hasOwnProperty.call(item, 'quantity') && Number.isFinite(Number(item.quantity)) && units.includes(item.unit)
+        return {
+          ...item,
+          iconPath: ingredientIconPath(item.name),
+          categoryEmoji: categoryEmoji(item.category),
+          status: statusText(item),
+          statusClass: itemStatus(item),
+          storageText: `${advice.methodLabel}${advice.temperature ? ` ${advice.temperature}` : ''}`,
+          amountText: hasQuantity ? quantityText(item.quantity, item.unit) : '数量未记录',
+          amountMissing: !hasQuantity,
+          adviceText: advice.range ? `建议 ${advice.range}` : '暂无具体时长建议',
+          useByText: useByDate ? `${explicitExpiryDate(item) ? '保质期至' : '建议日期'} ${useByDate}` : '',
+          stockedAtText: stockedAt ? `入库 ${stockedAt.slice(5)}` : '入库日期未记录',
+          listMetaText: `${stockedAt ? `入库 ${stockedAt.slice(5)}` : '入库日期未记录'} · ${advice.methodLabel}`,
+          canKeepExpired: itemStatus(item) === 'expired',
+          adviceTip: advice.tip,
+          sourceText: advice.sourceText,
+        }
+      })
     return {
       pantry,
-      categoryFilters: [{ id: 'all', label: `全部 ${this.state.pantry.length}` }].concat(categoryOrder.map((id) => ({ id, label: categories[id].label }))),
+      categoryFilters: [{ id: 'all', label: `全部 ${managedPantry.length}` }].concat(managedCategoryOrder.map((id) => ({ id, label: categories[id].label }))),
       metrics: this.metrics(),
+      expiredCount: managedPantry.filter((item) => itemStatus(item) === 'expired').length,
     }
   }
 
-  recipesView(filter = 'all', query = '') {
+  recipesView(filter = 'all', query = '', type = 'public') {
     const normalizedQuery = String(query || '').trim().toLowerCase()
     const allRecipes = this.recipes.map((recipe) => personalizedRecipe({ ...matchRecipe(recipe, this.state.pantry, this.state.servings), selected: this.state.selectedIds.includes(recipe.id) }))
+    const typedRecipes = allRecipes.filter((recipe) => type === 'private' ? recipe.custom : !recipe.custom)
     // Keep already-selected dishes visible so a private preference cannot create an unreachable shared-menu item.
-    const visibleRecipes = allRecipes.filter((recipe) => recipe.selected || (!recipe.hidden && !recipe.excluded))
+    const visibleRecipes = type === 'private' ? typedRecipes : typedRecipes.filter((recipe) => recipe.selected || (!recipe.hidden && !recipe.excluded))
     const recipeFilters = [
-      { id: 'all', label: '推荐' },
+      { id: 'all', label: type === 'private' ? '全部' : '推荐' },
       { id: 'ready', label: '能做' },
       { id: 'wanted', label: '想吃' },
       { id: 'favorite', label: '收藏' },
     ]
     const recipes = visibleRecipes.filter((recipe) => {
-      if (normalizedQuery && !String(recipe.name || '').toLowerCase().includes(normalizedQuery)) return false
+      const searchable = `${recipe.name || ''} ${(recipe.ingredients || []).map((item) => item[1]).join(' ')}`.toLowerCase()
+      if (normalizedQuery && !searchable.includes(normalizedQuery)) return false
       if (filter === 'wanted') return recipe.wishCount > 0
       if (filter === 'favorite') return recipe.favorite
       if (filter === 'ready') return recipe.ready
@@ -797,8 +847,12 @@ class KitchenStore {
       servings: this.state.servings,
       recipes,
       recipeFilters,
+      recipeTypes: [
+        { id: 'public', label: '精选菜谱', count: allRecipes.filter((recipe) => !recipe.custom).length },
+        { id: 'private', label: '我家私房菜', count: allRecipes.filter((recipe) => recipe.custom).length },
+      ],
       selectedCount: this.state.selectedIds.length,
-      hiddenPreferenceCount: allRecipes.length - visibleRecipes.length,
+      hiddenPreferenceCount: type === 'private' ? 0 : typedRecipes.length - visibleRecipes.length,
       metrics: this.metrics(),
     }
   }
@@ -832,29 +886,32 @@ class KitchenStore {
   // Resolves legacy or free-text pantry rows to the canonical ingredient IDs used by recipes.
   resolveIngredientId(name, category, unit) {
     const normalizedName = ingredientNameKey(name)
+    const normalizedUnit = units.includes(unit) ? unit : '个'
     let matched = null
     let nameMatched = null
     this.recipes.some((recipe) => {
       const ingredients = Array.isArray(recipe.ingredients) ? recipe.ingredients : []
-      if (!nameMatched) nameMatched = ingredients.find((ingredient) => ingredientNameKey(ingredient[1]) === normalizedName && ingredientUnitsCompatible(ingredient[0], ingredient[4], unit))
-      matched = ingredients.find((ingredient) => ingredientNamesMatch(normalizedName, ingredient[1]) && ingredient[2] === category && ingredientUnitsCompatible(ingredient[0], ingredient[4], unit))
+      if (!nameMatched) nameMatched = ingredients.find((ingredient) => ingredientNameKey(ingredient[1]) === normalizedName)
+      matched = ingredients.find((ingredient) => ingredientNamesMatch(normalizedName, ingredient[1]) && ingredient[2] === category)
       return Boolean(matched)
     })
-    return matched ? matched[0] : nameMatched ? nameMatched[0] : stableCustomIngredientId(normalizedName, unit)
+    return matched ? matched[0] : nameMatched ? nameMatched[0] : stableCustomIngredientId(normalizedName, normalizedUnit)
   }
 
-  // Migrates legacy IDs, count-unit ingredients and fruit/herb rows to current canonical metadata.
+  // Migrates legacy IDs and fruit/herb rows to current canonical metadata.
   reconcilePantryIngredientIds() {
     if (!this.state.pantry.length) return false
     let changed = false
     this.state.pantry = this.state.pantry.map((item) => {
       const inferredCategory = categoryFromIngredientName(item.name)
       const category = inferredCategory || item.category
-      const ingredientId = this.resolveIngredientId(item.name, category, item.unit)
-      const unitWeight = effectiveUnitWeight(ingredientId, item.unit, item.unitWeight)
-      if (ingredientId === item.ingredientId && category === item.category && unitWeight === Number(item.unitWeight || 0)) return item
+      const resolvedIngredientId = this.resolveIngredientId(item.name, category, item.unit)
+      const ingredientId = resolvedIngredientId.startsWith('custom:') && String(item.ingredientId || '').startsWith('custom:')
+        ? item.ingredientId
+        : resolvedIngredientId
+      if (ingredientId === item.ingredientId && category === item.category) return item
       changed = true
-      return { ...item, ingredientId, category, unitWeight }
+      return { ...item, ingredientId, category }
     })
     return changed
   }
@@ -871,97 +928,115 @@ class KitchenStore {
       const category = categoryFromIngredientName(name)
       if (!category) return null
       const unit = category === 'herb' ? '克' : '个'
+      const advice = storageAdviceFor(name)
+      const storage = buildStorageFields(name, { storageMethod: advice ? '' : ['snack', 'herb'].includes(category) ? 'room' : 'fridge' })
       return {
         category,
         unit,
-        location: category === 'herb' ? 'room' : 'fridge',
-        threshold: defaultThreshold(unit),
+        location: storage.storageMethod,
+        ...storage,
       }
     }
     const category = matched[2]
     const unit = matched[4]
+    const advice = storageAdviceFor(name)
+    const storage = buildStorageFields(name, { storageMethod: advice ? '' : ['meat', 'aquatic'].includes(category) ? 'freezer' : ['staple', 'snack', 'herb'].includes(category) ? 'room' : 'fridge' })
     return {
       category,
       unit,
-      location: ['meat', 'aquatic'].includes(category) ? 'freezer' : ['seasoning', 'staple', 'herb'].includes(category) ? 'room' : 'fridge',
-      threshold: defaultThreshold(unit),
+      location: storage.storageMethod,
+      ...storage,
     }
   }
 
-  // Returns the editable count-to-gram estimate for a known ingredient and selected count unit.
-  suggestUnitWeight(name, category, unit, currentWeight = 0) {
-    const ingredientId = this.resolveIngredientId(name, category, unit)
-    const profile = ingredientUnitProfile(ingredientId)
-    if (!profile || profile.countUnit !== unit) return null
-    const gramsPerUnit = effectiveUnitWeight(ingredientId, unit, currentWeight)
-    return {
-      gramsPerUnit,
-      hint: `按 1${unit}≈${Math.round(gramsPerUnit)}克估算，可按实际大小调整`,
-    }
-  }
-
-  adjustPantry(id, delta) {
-    this.state.pantry = this.state.pantry.map((item) => item.id === id ? { ...item, quantity: Math.max(0, Math.round((item.quantity + Number(delta) * adjustmentStep(item.unit)) * 10) / 10) } : item)
-    this.persist()
+  storageSuggestion(name, options = {}) {
+    const defaults = this.suggestPantryDefaults(name) || {}
+    const storage = buildStorageFields(name, {
+      stockedAt: options.stockedAt || defaults.stockedAt,
+      storageMethod: options.storageMethod || defaults.storageMethod || defaults.location,
+      labelExpiryDate: options.labelExpiryDate,
+    })
+    return { ...storage, view: storageAdviceView({ name, ...storage }) }
   }
 
   savePantry(form, editingId = '') {
     const name = String(form.name || '').trim().slice(0, 20)
+    if (!name) throw new Error('请填写食材名称')
     const quantity = Number(form.quantity)
-    const threshold = Number(form.threshold)
-    if (!name || !Number.isFinite(quantity) || quantity <= 0) throw new Error('请填写食材名称和数量')
-    if (quantity > 100000) throw new Error('食材数量不能超过 100000')
-    if (!Number.isFinite(threshold) || threshold < 0 || threshold > 100000) throw new Error('请填写有效的库存预警值')
-    const ingredientId = this.resolveIngredientId(name, form.category, form.unit)
-    const inputUnitWeight = Number(form.unitWeight || 0)
-    if (!Number.isFinite(inputUnitWeight) || inputUnitWeight < 0 || inputUnitWeight > 10000) throw new Error('请填写有效的单个估重')
-    const unitWeight = effectiveUnitWeight(ingredientId, form.unit, inputUnitWeight)
+    if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 100000) throw new Error('请填写有效的食材数量')
+    const normalizedQuantity = Math.round(quantity * 1000) / 1000
+    const category = managedCategoryOrder.includes(form.category) ? form.category : 'other'
+    if (form.category === 'seasoning') throw new Error('调味品不纳入食材管理，可直接加入采购清单')
+    const unit = units.includes(form.unit) ? form.unit : '个'
+    const ingredientId = this.resolveIngredientId(name, category, unit)
+    const shelfLife = shelfLifeFields(form)
+    const storage = buildStorageFields(name, {
+      stockedAt: safeDate(form.stockedAt) || todayText(),
+      storageMethod: form.storageMethod || form.location,
+      labelExpiryDate: shelfLife.labelExpiryDate,
+    })
     if (editingId) {
-      this.state.pantry = this.state.pantry.map((item) => item.id === editingId ? { ...item, ingredientId, name, quantity, unit: form.unit, unitWeight, category: form.category, location: form.location, expireDate: form.expireDate || '', threshold } : item)
+      const existingItem = this.state.pantry.find((item) => item.id === editingId)
+      if (pantryHasBatch(this.state.pantry, ingredientId, name, storage.stockedAt, editingId)) throw new Error(`${name}在${storage.stockedAt}已有一条入库记录`)
+      const expiryReminderIgnored = Boolean(existingItem && existingItem.expiryReminderIgnored && expirySignature(existingItem) === expirySignature(shelfLife))
+      this.state.pantry = this.state.pantry.map((item) => item.id === editingId ? {
+        ...item,
+        ingredientId,
+        name,
+        category,
+        quantity: normalizedQuantity,
+        unit,
+        ...(Object.prototype.hasOwnProperty.call(item, 'location') ? { location: storage.storageMethod } : {}),
+        ...(Object.prototype.hasOwnProperty.call(item, 'expireDate') ? { expireDate: storage.labelExpiryDate } : {}),
+        ...storage,
+        ...shelfLife,
+        expiryReminderIgnored,
+      } : item)
     } else {
-      this.state.pantry.push({ id: `manual-${Date.now()}`, ingredientId, name, category: form.category, quantity, unit: form.unit, unitWeight, location: form.location, expireDate: form.expireDate || '', threshold })
+      if (pantryHasBatch(this.state.pantry, ingredientId, name, storage.stockedAt)) throw new Error(`${name}在${storage.stockedAt}已入库，可点击现有记录修改`)
+      this.state.pantry.push({ id: `manual-${Date.now()}`, ingredientId, name, category, quantity: normalizedQuantity, unit, ...storage, ...shelfLife, expiryReminderIgnored: false })
     }
     this.persist()
   }
 
-  // Adds confirmed receipt candidates to pantry, merging exact unscheduled duplicates.
-  batchSavePantry(items = []) {
+  // Adds dated receipt batches; seasonings and same-day duplicates are skipped.
+  batchSavePantry(items = [], options = {}) {
     const saved = []
     const now = Date.now()
     items.forEach((form, index) => {
       const name = String(form.name || '').trim().slice(0, 20)
-      const quantity = Number(form.quantity)
-      const threshold = Number(form.threshold || 0)
-      if (!name || !Number.isFinite(quantity) || quantity <= 0) return
-      if (quantity > 100000 || !Number.isFinite(threshold) || threshold < 0 || threshold > 100000) return
-      const unit = units.includes(form.unit) ? form.unit : '个'
+      if (!name) return
+      const suggestedDefaults = this.suggestPantryDefaults(name) || {}
+      const unit = units.includes(form.unit) ? form.unit : (units.includes(suggestedDefaults.unit) ? suggestedDefaults.unit : '个')
+      const rawQuantity = form.quantity == null ? form.purchaseQuantity : form.quantity
+      const quantity = Number(rawQuantity)
+      const normalizedQuantity = Number.isFinite(quantity) && quantity > 0 && quantity <= 100000 ? Math.round(quantity * 1000) / 1000 : 1
       const category = categoryOrder.includes(form.category) ? form.category : 'other'
-      const location = locationOptions.some((option) => option.id === form.location) ? form.location : (['meat', 'aquatic'].includes(category) ? 'freezer' : ['seasoning', 'staple', 'herb'].includes(category) ? 'room' : 'fridge')
+      if (category === 'seasoning') return
       const ingredientId = this.resolveIngredientId(name, category, unit)
-      const unitWeight = effectiveUnitWeight(ingredientId, unit, form.unitWeight)
-      const existing = this.state.pantry.find((item) => !item.expireDate && item.unit === unit && item.category === category && item.location === location && (item.name === name || item.ingredientId === ingredientId))
-      if (existing) {
-        existing.quantity = Math.round((existing.quantity + quantity) * 10) / 10
-        existing.ingredientId = ingredientId
-        existing.unitWeight = unitWeight
-      } else {
-        this.state.pantry.push({
-          id: `receipt-${now}-${index}`,
-          ingredientId,
-          name,
-          category,
-          quantity,
-          unit,
-          unitWeight,
-          location,
-          expireDate: form.expireDate || '',
-          threshold,
-        })
-      }
+      const stockedAt = safeDate(form.stockedAt) || todayText()
+      if (pantryHasBatch(this.state.pantry, ingredientId, name, stockedAt)) return
+      const storage = buildStorageFields(name, {
+        stockedAt,
+        storageMethod: form.storageMethod || form.location,
+        labelExpiryDate: safeDate(form.labelExpiryDate || form.expireDate),
+      })
+      this.state.pantry.push({
+        id: `receipt-${now}-${index}`,
+        ingredientId,
+        name,
+        category,
+        quantity: normalizedQuantity,
+        unit,
+        ...storage,
+        productionDate: '',
+        shelfLifeValue: 0,
+        shelfLifeUnit: '',
+        expiryReminderIgnored: false,
+      })
       saved.push(name)
     })
-    if (!saved.length) throw new Error('没有可入库的食材')
-    this.persist()
+    if (saved.length && options.persist !== false) this.persist()
     return saved.length
   }
 
@@ -972,29 +1047,28 @@ class KitchenStore {
     return this.batchSavePantry(selected)
   }
 
-  // Deducts receipt-stocked amounts from matching shopping rows.
-  syncShoppingFromReceipt(items = []) {
-    if (!this.state.shopping.length || !Array.isArray(items) || !items.length) return 0
-    const purchasedAmounts = receiptShoppingAmounts(items)
-    if (!Object.keys(purchasedAmounts).length) return 0
-    let changed = 0
-    this.state.shopping = this.state.shopping.map((item) => {
-      const key = receiptShoppingKey(item)
-      const purchased = purchasedAmounts[key] || 0
-      if (!purchased) return item
-      const required = receiptShoppingBaseAmount(item)
-      const remaining = Math.max(0, required - purchased)
-      purchasedAmounts[key] = Math.max(0, purchased - required)
-      changed += 1
-      return { ...item, purchaseQuantity: Math.round(receiptShoppingFromBase(remaining, item) * 10) / 10, checked: false }
-    }).filter((item) => item.purchaseQuantity > 0.001)
-    if (changed) this.persist()
-    return changed
-  }
+  // Kept as a compatibility no-op: pantry intake no longer mutates the independent shopping list.
+  syncShoppingFromReceipt() { return 0 }
 
   deletePantry(id) {
     this.state.pantry = this.state.pantry.filter((item) => item.id !== id)
     this.persist()
+  }
+
+  retainExpiredPantry(id) {
+    const item = this.findPantry(id)
+    if (!item || itemStatus(item) !== 'expired') return false
+    this.state.pantry = this.state.pantry.map((row) => row.id === id ? { ...row, expiryReminderIgnored: true } : row)
+    this.persist()
+    return true
+  }
+
+  clearExpiredPantry() {
+    const expiredIds = new Set(this.state.pantry.filter((item) => isManagedPantryItem(item) && itemStatus(item) === 'expired').map((item) => item.id))
+    if (!expiredIds.size) return 0
+    this.state.pantry = this.state.pantry.filter((item) => !expiredIds.has(item.id))
+    this.persist()
+    return expiredIds.size
   }
 
   adjustServings(delta) {
@@ -1031,7 +1105,7 @@ class KitchenStore {
     const base = Number(form && form.base)
     const calorieText = String(form && form.calories || '').trim()
     const calories = calorieText ? Number(calorieText) : 0
-    if (!name) throw new Error('请填写餐谱名称')
+    if (!name) throw new Error('请填写私房菜名称')
     if (!Number.isFinite(time) || time < 1 || time > 600) throw new Error('做菜时间请填写 1 到 600 分钟')
     if (!Number.isFinite(base) || base < 1 || base > 20) throw new Error('份数请填写 1 到 20 人')
     if (!Number.isFinite(calories) || calories < 0 || calories > 5000) throw new Error('热量请填写 0 到 5000 千卡')
@@ -1087,17 +1161,20 @@ class KitchenStore {
     if (!this.state.selectedIds.length) throw new Error('请先选择菜谱')
     const manualItems = this.state.shopping.filter((item) => String(item.id).startsWith('manual-shopping-'))
     const merged = {}
-    this.recipes.filter((recipe) => this.state.selectedIds.includes(recipe.id)).forEach((recipe) => recipe.ingredients.forEach((ingredient) => {
+    const selectedRecipes = this.recipes.filter((recipe) => this.state.selectedIds.includes(recipe.id))
+    if (!selectedRecipes.length) throw new Error('所选菜谱已失效，请重新选择')
+    selectedRecipes.forEach((recipe) => recipe.ingredients.filter(isEssentialIngredient).forEach((ingredient) => {
+      if (pantryHasIngredient(this.state.pantry, ingredient[0])) return
       const key = `${ingredient[0]}:${ingredient[4]}`
       const required = ingredient[3] * this.state.servings / recipe.base
       if (!merged[key]) merged[key] = { id: key, ingredientId: ingredient[0], name: ingredient[1], category: ingredient[2], unit: ingredient[4], requiredQuantity: 0, sources: [], checked: false }
       merged[key].requiredQuantity += required
       merged[key].sources.push(recipe.name)
     }))
-    const generatedItems = Object.values(merged).map((item) => ({ ...item, purchaseQuantity: Math.max(0, item.requiredQuantity - pantryAmount(this.state.pantry, item.ingredientId, item.unit)) })).filter((item) => item.purchaseQuantity > 0.001)
+    const generatedItems = Object.values(merged).map((item) => ({ ...item, purchaseQuantity: item.requiredQuantity }))
     this.state.shopping = generatedItems.concat(manualItems)
     this.persist()
-    return this.state.shopping.length
+    return generatedItems.length
   }
 
   toggleShopping(id) {
@@ -1130,49 +1207,29 @@ class KitchenStore {
     if (!this.state.shopping.length) throw new Error('采购清单为空')
     const purchased = this.state.shopping.filter((item) => item.checked)
     if (!purchased.length) throw new Error('请先勾选已经买到的食材')
-    const batchExpireDate = safeDate(options.expireDate)
-    purchased.forEach((item, index) => {
-      const location = ['meat', 'aquatic'].includes(item.category) ? 'freezer' : ['seasoning', 'staple', 'herb'].includes(item.category) ? 'room' : 'fridge'
-      const perishable = perishableCategories.includes(item.category)
-      const existing = perishable ? null : this.state.pantry.find((pantryItem) => itemStatus(pantryItem) !== 'expired' && !pantryItem.expireDate && pantryItem.ingredientId === item.ingredientId && pantryItem.unit === item.unit && pantryItem.location === location)
-      if (existing) existing.quantity = Math.round((existing.quantity + item.purchaseQuantity) * 10) / 10
-      else this.state.pantry.push({ id: `purchase-${Date.now()}-${index}-${item.ingredientId}`, ingredientId: item.ingredientId, name: item.name, category: item.category, quantity: item.purchaseQuantity, unit: item.unit, unitWeight: effectiveUnitWeight(item.ingredientId, item.unit), location, expireDate: perishable ? batchExpireDate : '', threshold: defaultThreshold(item.unit) })
-    })
+    const added = options.addToPantry ? this.batchSavePantry(purchased.map((item) => {
+      const advice = storageAdviceFor(item.name)
+      return {
+        ...item,
+        stockedAt: todayText(),
+        storageMethod: advice && advice.defaultMethod || (['staple', 'snack', 'herb'].includes(item.category) ? 'room' : 'fridge'),
+      }
+    }), { persist: false }) : 0
     const purchasedIds = new Set(purchased.map((item) => item.id))
     this.state.shopping = this.state.shopping.filter((item) => !purchasedIds.has(item.id))
     this.persist()
-    return purchased.length
+    return { completed: purchased.length, added }
   }
 
   cookPlan() {
     const selected = this.recipes.filter((recipe) => this.state.selectedIds.includes(recipe.id))
-    const incomplete = selected.map((recipe) => matchRecipe(recipe, this.state.pantry, this.state.servings)).filter((recipe) => !recipe.ready)
-    return { selected, incomplete, servings: this.state.servings }
+    return { selected, servings: this.state.servings }
   }
 
   applyCookSelected(selected) {
-    this.lastCookState = JSON.parse(JSON.stringify(this.state))
-    selected.forEach((recipe) => recipe.ingredients.forEach((ingredient) => {
-      let need = ingredient[3] * this.state.servings / recipe.base
-      this.state.pantry.filter((item) => itemStatus(item) !== 'expired' && pantryIngredientMatches(item, ingredient[0]) && ingredientUnitsCompatible(ingredient[0], item.unit, ingredient[4])).forEach((item) => {
-        const available = convertIngredientQuantity(item.quantity, item.unit, ingredient[4], ingredient[0], item.unitWeight)
-        const taken = Math.min(need, available)
-        const deducted = convertIngredientQuantity(taken, ingredient[4], item.unit, ingredient[0], item.unitWeight)
-        item.quantity = Math.max(0, Math.round((item.quantity - deducted) * 10) / 10)
-        need -= taken
-      })
-    }))
-    this.state.pantry = this.state.pantry.filter((item) => item.quantity > 0.001)
     this.state.selectedIds = []
     this.persist()
-  }
-
-  undoLastCook() {
-    if (!this.lastCookState) return false
-    this.state = normalizeState(this.lastCookState)
-    this.lastCookState = null
-    this.persist()
-    return true
+    return Array.isArray(selected) ? selected.length : 0
   }
 
   recipeDetail(id) {
@@ -1217,9 +1274,17 @@ module.exports = {
   store: new KitchenStore(),
   categories,
   categoryOrder,
+  managedCategoryOrder,
   units,
   locationOptions,
   dateAfter,
   quickPantryItems,
   perishableCategories,
+  __test__: {
+    KitchenStore,
+    applyStatePatch,
+    buildStatePatch,
+    mergeStatePatches,
+    normalizeState,
+  },
 }

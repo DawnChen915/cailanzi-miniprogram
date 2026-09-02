@@ -1,23 +1,26 @@
-const { store, categories, categoryOrder, units, locationOptions, dateAfter, quickPantryItems } = require('../../services/kitchen-store')
+const { store, categories, managedCategoryOrder, units, locationOptions, dateAfter, quickPantryItems } = require('../../services/kitchen-store')
+const { calculateShelfLifeExpiryDate, todayText } = require('../../utils/storage-advice')
 const { authStore } = require('../../services/auth-store')
 const { callCloud, getErrorMessage } = require('../../utils/cloud')
 const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
 const { showShareMenu, createShareAppMessage, createShareTimeline } = require('../../utils/share')
 
 function emptyForm() {
-  return { name: '', quantity: 1, unit: '个', unitWeight: 0, category: 'vegetable', location: 'fridge', expireDate: '', threshold: 0 }
+  return { name: '', quantity: '1', unit: '个', category: 'vegetable', storageMethod: 'fridge', stockedAt: todayText(), productionDate: '', shelfLifeValue: '', shelfLifeUnit: 'day', labelExpiryDate: '', legacyExpiryDate: '' }
 }
 
-// Builds the optional estimate editor shown only for supported count-based ingredients.
-function unitWeightFormState(form) {
-  const suggestion = store.suggestUnitWeight(form.name, form.category, form.unit, form.unitWeight)
-  if (!suggestion) return { form: { ...form, unitWeight: 0 }, formUnitWeightVisible: false, formUnitWeightHint: '' }
-  return {
-    form: { ...form, unitWeight: Number(form.unitWeight) > 0 ? form.unitWeight : suggestion.gramsPerUnit },
-    formUnitWeightVisible: true,
-    formUnitWeightHint: suggestion.hint,
-  }
-}
+const shelfLifeUnitOptions = [
+  { id: 'day', label: '天' },
+  { id: 'month', label: '个月' },
+  { id: 'year', label: '年' },
+]
+
+const pantrySortOptions = [
+  { id: 'status', label: '按状态排序' },
+  { id: 'newest', label: '最新入库' },
+  { id: 'oldest', label: '最早入库' },
+  { id: 'name', label: '按名称排序' },
+]
 
 function chooseReceiptImage() {
   return new Promise((resolve, reject) => {
@@ -102,8 +105,13 @@ function deleteReceiptImage(fileID) {
 function labelCandidate(candidate) {
   const category = categories[candidate.category] || categories.other
   const location = locationOptions.find((option) => option.id === candidate.location) || locationOptions[0]
+  const quantity = Number(candidate.quantity)
   return {
     ...candidate,
+    quantity: Number.isFinite(quantity) && quantity > 0 ? quantity : 1,
+    unit: units.includes(candidate.unit) ? candidate.unit : '个',
+    checked: candidate.category === 'seasoning' ? false : Boolean(candidate.checked),
+    excludedFromPantry: candidate.category === 'seasoning',
     categoryLabel: category.label,
     locationLabel: location.label,
     confidenceText: candidate.reviewTip || (candidate.confidence === 'high' ? '识别较明确' : '需要确认'),
@@ -127,11 +135,26 @@ function receiptScanErrorMessage(error) {
 
 function invalidReceiptCandidate(item) {
   const name = String(item && item.name || '').trim()
-  const quantity = Number(item && item.quantity)
   if (!name) return '请补全食材名称'
-  if (!Number.isFinite(quantity) || quantity <= 0) return '请填写正确数量'
-  if (quantity > 100000) return '数量过大，请检查'
+  const quantity = Number(item && item.quantity)
+  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 100000) return `请检查${name}的入库数量`
   return ''
+}
+
+function storageFormState(form) {
+  const calculatedExpiryDate = calculateShelfLifeExpiryDate(form.productionDate, Number(form.shelfLifeValue), form.shelfLifeUnit)
+  const labelExpiryDate = calculatedExpiryDate || form.legacyExpiryDate || ''
+  const nextForm = { ...form, labelExpiryDate }
+  const suggestion = store.storageSuggestion(nextForm.name, nextForm)
+  return {
+    form: { ...nextForm, storageMethod: suggestion.storageMethod, stockedAt: suggestion.stockedAt },
+    formLocationLabel: (locationOptions.find((option) => option.id === suggestion.storageMethod) || locationOptions[0]).label,
+    formStorageAdvice: suggestion.view,
+    formRecommendedUseBy: suggestion.recommendedUseBy,
+    formExpiryDate: calculatedExpiryDate,
+    formUnitLabel: units.includes(nextForm.unit) ? nextForm.unit : '个',
+    formShelfLifeUnitLabel: (shelfLifeUnitOptions.find((option) => option.id === nextForm.shelfLifeUnit) || shelfLifeUnitOptions[0]).label,
+  }
 }
 
 function editedReceiptFields(index, fields = {}) {
@@ -146,15 +169,19 @@ Page({
   data: {
     headerPaddingTop: 96,
     pantryFilter: 'all',
+    pantrySort: 'status',
+    pantrySortIndex: 0,
+    pantrySortLabel: pantrySortOptions[0].label,
+    pantrySortOptions,
     categoryFilters: [],
     pantry: [],
     modalOpen: false,
     modalTitle: '添加食材',
     editingPantryId: '',
     form: emptyForm(),
-    formAdvancedOpen: false,
-    formUnitWeightVisible: false,
-    formUnitWeightHint: '',
+    formStorageAdvice: {},
+    formRecommendedUseBy: '',
+    formExpiryDate: '',
     quickSetupOpen: false,
     quickItems: quickPantryItems.map((item) => ({ ...item, checked: false })),
     quickSelectedCount: 0,
@@ -170,8 +197,11 @@ Page({
     savingReceipt: false,
     formCategoryLabel: '蔬菜',
     formLocationLabel: '冷藏',
-    categoryOptions: categoryOrder.map((id) => ({ id, label: categories[id].label })),
+    formUnitLabel: '个',
+    categoryOptions: managedCategoryOrder.map((id) => ({ id, label: categories[id].label })),
     unitOptions: units,
+    shelfLifeUnitOptions,
+    formShelfLifeUnitLabel: '天',
     locationLabels: locationOptions.map((option) => option.label),
     dateMinimum: '2020-01-01',
     dateMaximum: dateAfter(3650),
@@ -199,7 +229,7 @@ Page({
   },
 
   refresh() {
-    const view = store.pantryView(this.data.pantryFilter)
+    const view = store.pantryView(this.data.pantryFilter, this.data.pantrySort)
     this.setData(view)
     updateTabBar(this, 1, view.metrics.shopping)
   },
@@ -218,15 +248,16 @@ Page({
     this.setData({ pantryFilter }, () => this.refresh())
   },
 
-  async adjustPantry(event) {
-    if (!await authStore.requirePermission('kitchen:write')) return
-    store.adjustPantry(event.currentTarget.dataset.id, event.currentTarget.dataset.delta)
+  pickPantrySort(event) {
+    const pantrySortIndex = Number(event.detail.value)
+    const option = pantrySortOptions[pantrySortIndex] || pantrySortOptions[0]
+    this.setData({ pantrySort: option.id, pantrySortIndex, pantrySortLabel: option.label }, () => this.refresh())
   },
 
   async openAdd() {
     if (!await authStore.requirePermission('kitchen:write')) return
     this.setTabBarHidden(true)
-    this.setData({ modalOpen: true, modalTitle: '添加食材', editingPantryId: '', form: emptyForm(), formAdvancedOpen: false, formUnitWeightVisible: false, formUnitWeightHint: '', formCategoryLabel: '蔬菜', formLocationLabel: '冷藏' })
+    this.setData({ modalOpen: true, modalTitle: '添加食材', editingPantryId: '', formCategoryLabel: '蔬菜', ...storageFormState(emptyForm()) })
   },
 
   async openQuickSetup() {
@@ -315,6 +346,7 @@ Page({
     const index = Number(event.currentTarget.dataset.index)
     const item = this.data.receiptCandidates[index]
     if (!item) return
+    if (item.excludedFromPantry) return wx.showToast({ title: '调味品不纳入食材管理', icon: 'none' })
     const receiptCandidates = this.data.receiptCandidates.slice()
     receiptCandidates[index] = { ...item, checked: !item.checked }
     this.setReceiptCandidates(receiptCandidates)
@@ -322,8 +354,9 @@ Page({
 
   toggleAllReceiptCandidates() {
     if (!this.data.receiptCandidates.length) return
-    const checked = !this.data.receiptAllSelected
-    this.setReceiptCandidates(this.data.receiptCandidates.map((item) => ({ ...item, checked })))
+    const managedItems = this.data.receiptCandidates.filter((item) => !item.excludedFromPantry)
+    const checked = !managedItems.length || !managedItems.every((item) => item.checked)
+    this.setReceiptCandidates(this.data.receiptCandidates.map((item) => ({ ...item, checked: item.excludedFromPantry ? false : checked })))
   },
 
   addReceiptCandidate() {
@@ -339,11 +372,11 @@ Page({
       categoryLabel: category.label,
       location: location.id,
       locationLabel: location.label,
-      threshold: 0,
       checked: true,
       confidence: 'manual',
       confidenceText: '手动补录',
       reviewClass: '',
+      excludedFromPantry: false,
     })
     this.setReceiptCandidates(receiptCandidates)
   },
@@ -367,16 +400,12 @@ Page({
         updates[`receiptCandidates[${index}].categoryLabel`] = categories[suggestion.category].label
         updates[`receiptCandidates[${index}].location`] = location.id
         updates[`receiptCandidates[${index}].locationLabel`] = location.label
+        updates[`receiptCandidates[${index}].unit`] = units.includes(suggestion.unit) ? suggestion.unit : '个'
+        updates[`receiptCandidates[${index}].excludedFromPantry`] = suggestion.category === 'seasoning'
+        if (suggestion.category === 'seasoning') updates[`receiptCandidates[${index}].checked`] = false
       }
     }
     this.setData(editedReceiptFields(index, updates))
-  },
-
-  pickReceiptUnit(event) {
-    const index = Number(event.currentTarget.dataset.index)
-    const unit = units[event.detail.value]
-    if (!this.data.receiptCandidates[index] || !unit) return
-    this.setData(editedReceiptFields(index, { [`receiptCandidates[${index}].unit`]: unit }))
   },
 
   pickReceiptCategory(event) {
@@ -390,6 +419,7 @@ Page({
       [`receiptCandidates[${index}].categoryLabel`]: option.label,
       [`receiptCandidates[${index}].location`]: locationOption.id,
       [`receiptCandidates[${index}].locationLabel`]: locationOption.label,
+      [`receiptCandidates[${index}].excludedFromPantry`]: false,
     }))
   },
 
@@ -401,6 +431,13 @@ Page({
       [`receiptCandidates[${index}].location`]: option.id,
       [`receiptCandidates[${index}].locationLabel`]: option.label,
     }))
+  },
+
+  pickReceiptUnit(event) {
+    const index = Number(event.currentTarget.dataset.index)
+    const unit = units[event.detail.value]
+    if (!this.data.receiptCandidates[index] || !unit) return
+    this.setData(editedReceiptFields(index, { [`receiptCandidates[${index}].unit`]: unit }))
   },
 
   async confirmReceiptPantry() {
@@ -419,9 +456,8 @@ Page({
       }
       this.setData({ savingReceipt: true })
       const count = store.batchSavePantry(items)
-      const shoppingCount = store.syncShoppingFromReceipt(items)
       this.closeReceiptModal({ force: true })
-      wx.showToast({ title: shoppingCount ? `入库${count} 清单${shoppingCount}` : `入库${count}项`, icon: 'success' })
+      wx.showToast({ title: count ? `已加入 ${count} 种食材` : '没有新增食材', icon: 'none' })
     } catch (error) {
       wx.showToast({ title: error.message || '入库失败', icon: 'none' })
     } finally {
@@ -434,15 +470,27 @@ Page({
     const item = store.findPantry(event.currentTarget.dataset.id)
     if (!item) return wx.showToast({ title: '食材不存在', icon: 'none' })
     this.setTabBarHidden(true)
-    const formState = unitWeightFormState({ name: item.name, quantity: item.quantity, unit: item.unit, unitWeight: item.unitWeight || 0, category: item.category, location: item.location, expireDate: item.expireDate || '', threshold: item.threshold || 0 })
+    const hasStructuredShelfLife = Boolean(item.productionDate && item.shelfLifeValue && item.shelfLifeUnit)
+    const form = {
+      name: item.name,
+      quantity: Object.prototype.hasOwnProperty.call(item, 'quantity') && Number(item.quantity) > 0 ? String(item.quantity) : '1',
+      unit: units.includes(item.unit) ? item.unit : '个',
+      category: item.category,
+      storageMethod: item.storageMethod || item.location,
+      stockedAt: item.stockedAt || todayText(),
+      productionDate: hasStructuredShelfLife ? item.productionDate : '',
+      shelfLifeValue: hasStructuredShelfLife ? String(item.shelfLifeValue) : '',
+      shelfLifeUnit: hasStructuredShelfLife ? item.shelfLifeUnit : 'day',
+      labelExpiryDate: item.labelExpiryDate || item.expireDate || '',
+      legacyExpiryDate: hasStructuredShelfLife ? '' : item.labelExpiryDate || item.expireDate || '',
+    }
     this.setData({
       modalOpen: true,
       modalTitle: '编辑食材',
       editingPantryId: item.id,
-      formAdvancedOpen: true,
-      ...formState,
+      ...storageFormState(form),
       formCategoryLabel: (categories[item.category] || categories.other).label,
-      formLocationLabel: (locationOptions.find((option) => option.id === item.location) || locationOptions[0]).label,
+      formLocationLabel: (locationOptions.find((option) => option.id === form.storageMethod) || locationOptions[0]).label,
     })
   },
 
@@ -459,39 +507,46 @@ Page({
   inputForm(event) {
     const field = event.currentTarget.dataset.field
     const value = event.detail.value
-    if (field === 'unitWeight') {
-      this.setData({ 'form.unitWeight': value })
-      return
-    }
-    const nextForm = { ...this.data.form, [field]: value, ...(field === 'name' ? { unitWeight: 0 } : {}) }
+    const nextForm = { ...this.data.form, [field]: value }
     const data = {}
     if (field === 'name' && !this.data.editingPantryId) {
       const suggestion = store.suggestPantryDefaults(value)
       if (suggestion) {
         nextForm.unit = suggestion.unit
         nextForm.category = suggestion.category
-        nextForm.location = suggestion.location
-        nextForm.threshold = suggestion.threshold
+        nextForm.storageMethod = suggestion.storageMethod || suggestion.location
         data.formCategoryLabel = categories[suggestion.category].label
         data.formLocationLabel = (locationOptions.find((option) => option.id === suggestion.location) || locationOptions[0]).label
       }
     }
-    this.setData({ ...data, ...unitWeightFormState(nextForm) })
-  },
-  toggleFormAdvanced() { this.setData({ formAdvancedOpen: !this.data.formAdvancedOpen }) },
-  pickUnit(event) {
-    this.setData(unitWeightFormState({ ...this.data.form, unit: units[event.detail.value], unitWeight: 0 }))
+    this.setData({ ...data, ...storageFormState(nextForm) })
   },
   pickCategory(event) {
-    const category = categoryOrder[event.detail.value]
-    this.setData({ ...unitWeightFormState({ ...this.data.form, category }), formCategoryLabel: categories[category].label })
+    const category = managedCategoryOrder[event.detail.value]
+    this.setData({ ...storageFormState({ ...this.data.form, category }), formCategoryLabel: categories[category].label })
+  },
+  pickUnit(event) {
+    const unit = units[event.detail.value]
+    if (!unit) return
+    this.setData(storageFormState({ ...this.data.form, unit }))
   },
   pickLocation(event) {
     const option = locationOptions[event.detail.value]
-    this.setData({ 'form.location': option.id, formLocationLabel: option.label })
+    this.setData(storageFormState({ ...this.data.form, storageMethod: option.id }))
   },
-  pickExpireDate(event) { this.setData({ 'form.expireDate': event.detail.value }) },
-  clearExpireDate() { this.setData({ 'form.expireDate': '' }) },
+  pickStockedAt(event) { this.setData(storageFormState({ ...this.data.form, stockedAt: event.detail.value })) },
+  pickProductionDate(event) { this.setData(storageFormState({ ...this.data.form, productionDate: event.detail.value, legacyExpiryDate: '' })) },
+  inputShelfLifeValue(event) { this.setData(storageFormState({ ...this.data.form, shelfLifeValue: event.detail.value, legacyExpiryDate: '' })) },
+  pickShelfLifeUnit(event) {
+    const option = shelfLifeUnitOptions[event.detail.value]
+    this.setData(storageFormState({ ...this.data.form, shelfLifeUnit: option.id, legacyExpiryDate: '' }))
+  },
+  clearShelfLife() { this.setData(storageFormState({ ...this.data.form, productionDate: '', shelfLifeValue: '', shelfLifeUnit: 'day', labelExpiryDate: '', legacyExpiryDate: '' })) },
+  copyStorageSource(event) {
+    const data = event.currentTarget.dataset.url
+    if (!data || !wx.setClipboardData) return
+    wx.setClipboardData({ data })
+  },
 
   async savePantry() {
     if (!await authStore.requirePermission('kitchen:write')) return
@@ -523,16 +578,48 @@ Page({
     })
   },
 
+  async retainExpiredPantry(event) {
+    if (!await authStore.requirePermission('kitchen:write')) return
+    const item = store.findPantry(event.currentTarget.dataset.id)
+    if (!item) return
+    wx.showModal({
+      title: `继续保留${item.name}`,
+      content: '保留后不再提示临期或过期，也不会被一键清空；修改保质期后会恢复提醒。',
+      confirmText: '继续保留',
+      success: ({ confirm }) => {
+        if (!confirm || !store.retainExpiredPantry(item.id)) return
+        wx.showToast({ title: '已保留并停止提醒', icon: 'none' })
+      },
+    })
+  },
+
+  async clearExpiredPantry() {
+    if (!await authStore.requirePermission('kitchen:write')) return
+    const count = Number(this.data.expiredCount || 0)
+    if (!count) return wx.showToast({ title: '暂无可清空的过期物品', icon: 'none' })
+    wx.showModal({
+      title: `清空 ${count} 件过期物品`,
+      content: '只会删除明确超过保质期且未选择继续保留的物品，删除后会影响菜谱匹配结果。',
+      confirmText: '一键清空',
+      confirmColor: '#c94d3f',
+      success: ({ confirm }) => {
+        if (!confirm) return
+        const cleared = store.clearExpiredPantry()
+        wx.showToast({ title: cleared ? `已清空 ${cleared} 件` : '暂无可清空物品', icon: 'none' })
+      },
+    })
+  },
+
   // Enables WeChat forwarding from the pantry page.
   onShareAppMessage() {
     return createShareAppMessage({
-      title: '菜篮子：家里还剩什么一眼看清',
+      title: '菜篮子：家里有什么一眼看清',
       path: '/pages/pantry/index',
     })
   },
 
   // Enables sharing the pantry page to Moments.
   onShareTimeline() {
-    return createShareTimeline({ title: '菜篮子：家里还剩什么一眼看清' })
+    return createShareTimeline({ title: '菜篮子：家里有什么一眼看清' })
   },
 })

@@ -19,7 +19,7 @@
   </view>
 
   <view class="surface settings-card">
-    <view class="setting-row reminder-entry" bindtap="goReminders" hover-class="setting-hover"><view class="setting-icon"><image src="/assets/icons/clock.svg" mode="aspectFit" /></view><view><text class="setting-title">临期提醒</text><text class="setting-copy">集中提醒即将到期食材</text></view><image class="chevron-icon" src="/assets/icons/chevron-right.svg" mode="aspectFit" /></view>
+    <view class="setting-row reminder-entry" bindtap="goReminders" hover-class="setting-hover"><view class="setting-icon"><image src="/assets/icons/clock.svg" mode="aspectFit" /></view><view><text class="setting-title">食用提醒</text><text class="setting-copy">集中提醒明确填写的保质期</text></view><image class="chevron-icon" src="/assets/icons/chevron-right.svg" mode="aspectFit" /></view>
     <view class="setting-row reminder-entry" bindtap="goPreferences" hover-class="setting-hover"><view class="setting-icon"><image src="/assets/icons/sliders.svg" mode="aspectFit" /></view><view><text class="setting-title">推荐偏好</text><text class="setting-copy">忌口、时长与推荐管理</text></view><image class="chevron-icon" src="/assets/icons/chevron-right.svg" mode="aspectFit" /></view>
     <view class="reset-row" bindtap="resetData" hover-class="setting-hover"><text>清空厨房数据</text><image class="chevron-icon" src="/assets/icons/chevron-right.svg" mode="aspectFit" /></view>
   </view>

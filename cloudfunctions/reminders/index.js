@@ -1,5 +1,6 @@
 const cloud = require('wx-server-sdk')
 const defaultTemplate = require('./template-config')
+const { expiringSummary } = require('./summary')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 
@@ -123,25 +124,6 @@ function chinaNow() {
     date: `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}`,
     hour: pad(shifted.getUTCHours()),
     minute: pad(shifted.getUTCMinutes()),
-  }
-}
-
-function expiringSummary(pantry, leadDays) {
-  const now = Date.now()
-  const relevant = (Array.isArray(pantry) ? pantry : []).filter((item) => {
-    if (!item.expireDate) return false
-    const expiry = new Date(`${item.expireDate}T23:59:59+08:00`).getTime()
-    const diff = Math.ceil((expiry - now) / 86400000)
-    return diff <= leadDays
-  })
-  const expired = relevant.filter((item) => new Date(`${item.expireDate}T23:59:59+08:00`).getTime() < now)
-  const names = Array.from(new Set(relevant.map((item) => safeText(item.name, '食材', 12))))
-  const nearestDate = relevant.map((item) => item.expireDate).filter(Boolean).sort()[0] || ''
-  return {
-    total: names.length,
-    expired: new Set(expired.map((item) => item.ingredientId || item.name)).size,
-    names,
-    nearestDate,
   }
 }
 

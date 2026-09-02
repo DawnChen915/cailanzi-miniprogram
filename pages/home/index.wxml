@@ -10,32 +10,37 @@
       <view class="intro">
         <view class="intro-copy">
           <text class="title">今天，厨房有什么？</text>
-          <text class="subtitle">看库存，定晚餐。</text>
+          <text class="subtitle">看家里有什么，决定今晚吃什么。</text>
         </view>
       </view>
     </view>
   </view>
 
   <view class="metrics surface">
-    <view class="metric"><text class="metric-value">{{metrics.total}}</text><text class="metric-label">库存</text></view>
-    <view class="metric warning"><text class="metric-value">{{metrics.expiring}}</text><text class="metric-label">临期</text></view>
-    <view class="metric danger"><text class="metric-value">{{metrics.low}}</text><text class="metric-label">待补货</text></view>
-    <view class="metric"><text class="metric-value">{{metrics.ready}}</text><text class="metric-label">可做</text></view>
+    <view class="metric"><text class="metric-value">{{metrics.total}}</text><text class="metric-label">家中食材</text></view>
+    <view class="metric warning"><text class="metric-value">{{metrics.expiring}}</text><text class="metric-label">尽快食用</text></view>
+    <view class="metric"><text class="metric-value">{{metrics.ready}}</text><text class="metric-label">可以做</text></view>
+  </view>
+
+  <view wx:if="{{metrics.expired}}" class="home-expiry-alert" bindtap="goPantry" hover-class="row-hover">
+    <view class="home-expiry-icon">!</view>
+    <view class="home-expiry-copy"><text>{{metrics.expired}} 件物品已过期</text><text>前往食材页处理或继续保留</text></view>
+    <text class="home-expiry-action">去处理 ›</text>
   </view>
 
   <view class="section-block">
-    <section-heading title="库存提醒" subtitle="临期与不足" icon="bell" action-icon="chevron-right" action-aria-label="管理库存" bind:action="goPantry" />
+    <section-heading title="建议尽快食用" subtitle="保质期与存放建议" icon="bell" action-icon="chevron-right" action-aria-label="管理食材" bind:action="goPantry" />
     <view class="surface home-list">
       <view wx:for="{{attention}}" wx:key="id" class="food-row">
         <view class="food-marker {{item.category}}"><image wx:if="{{item.iconPath}}" class="ingredient-icon" src="{{item.iconPath}}" mode="aspectFit" /><text wx:else class="category-emoji">{{item.categoryEmoji}}</text></view>
         <view class="row-copy"><text class="row-name">{{item.name}}</text><text class="row-subtitle">{{item.status}}</text></view>
-        <text class="row-value">{{item.quantityText}}</text>
+        <text class="row-value">{{item.storageText}}</text>
       </view>
       <view wx:if="{{pantryEmpty}}" class="empty home-empty">
-        <text>还没有库存</text>
-        <view class="secondary-control home-empty-action" bindtap="quickSetup">快速建库存</view>
+        <text>还没有记录家中食材</text>
+        <view class="secondary-control home-empty-action" bindtap="quickSetup">快速添加</view>
       </view>
-      <view wx:elif="{{!attention.length}}" class="empty">库存状态很好，今天放心开火。</view>
+      <view wx:elif="{{!attention.length}}" class="empty">暂时没有需要优先食用的食材。</view>
     </view>
   </view>
 
@@ -52,7 +57,7 @@
   </view>
 
   <view class="section-block recipes-block">
-    <section-heading title="今晚可以做" subtitle="按库存匹配" icon="utensils" action-icon="chevron-right" action-aria-label="去选菜" bind:action="goRecipes" />
+    <section-heading title="今晚可以做" subtitle="按主要食材匹配" icon="utensils" action-icon="chevron-right" action-aria-label="去选菜" bind:action="goRecipes" />
     <view class="surface home-list">
       <view wx:for="{{suggested}}" wx:key="id" class="recipe-row" bindtap="goRecipes" hover-class="row-hover">
         <view class="recipe-marker {{item.ready ? 'ready' : ''}}"><text>{{item.mark}}</text></view>

@@ -8,8 +8,8 @@
       <text wx:if="{{recipe.custom}}" class="custom-mark">私房菜</text>
     </view>
     <view class="copy">
-      <view class="dish-heading"><text class="name">{{recipe.name}}</text><text class="readiness {{recipe.ready ? 'ready' : ''}}">{{recipe.ready ? '食材齐全' : '尚缺 ' + recipe.missingCount + ' 样'}}</text></view>
-      <view class="calorie-row"><image src="/assets/icons/flame.svg" mode="aspectFit" /><text>{{recipe.calorieText}}</text><text class="meta-divider">·</text><text>{{recipe.ready ? '今晚可做' : '可加入采购清单'}}</text></view>
+      <view class="dish-heading"><text class="name">{{recipe.name}}</text><text class="readiness {{recipe.ready ? 'ready' : ''}}">{{recipe.ready ? '主要食材齐' : '尚缺 ' + recipe.missingCount + ' 样'}}</text></view>
+      <view class="calorie-row"><image src="/assets/icons/flame.svg" mode="aspectFit" /><text>{{recipe.calorieText}}</text><text class="meta-divider">·</text><text>{{recipe.ready ? '今晚可做' : '可复制到采购清单'}}</text></view>
       <text class="missing">{{recipe.missingText}}</text>
     </view>
   </view>

@@ -33,7 +33,7 @@
     <view class="family-section">
       <view class="section-title"><text>家庭动态</text><text>最近 {{household.recentActivities.length}} 条</text></view>
       <view wx:for="{{household.recentActivities}}" wx:key="id" class="activity-row"><view class="activity-icon {{item.tone}}">{{item.icon}}</view><view class="activity-copy"><text>{{item.text}}</text><text>{{item.timeLabel}}</text></view></view>
-      <view wx:if="{{!household.recentActivities.length}}" class="activity-empty">家人选择想吃的菜或完成做菜后，动态会显示在这里。</view>
+      <view wx:if="{{!household.recentActivities.length}}" class="activity-empty">家人选择想吃的菜或记为做过后，动态会显示在这里。</view>
     </view>
 
     <view class="leave-control" bindtap="leaveHousehold">{{household.role === 'owner' ? '重建个人厨房' : '退出当前家庭'}}</view>

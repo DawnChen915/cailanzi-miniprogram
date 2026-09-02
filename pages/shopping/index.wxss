@@ -311,6 +311,33 @@
   line-height: 1.6;
 }
 
+.purchase-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 7rpx;
+  margin-top: 18rpx;
+  padding: 22rpx;
+  border: 1rpx solid #dce5dc;
+  border-radius: 18rpx;
+  color: #6d7770;
+  background: #f8faf7;
+  font-size: 20rpx;
+  line-height: 1.5;
+}
+
+.purchase-choice.primary {
+  border-color: rgba(23, 107, 53, 0.28);
+  background: #edf6ed;
+}
+
+.purchase-choice-title {
+  color: #26332a;
+  font-size: 24rpx;
+  font-weight: 800;
+}
+
+.purchase-choice.primary .purchase-choice-title { color: #176b35; }
+
 .modal-head,
 .modal-actions,
 .form-row,

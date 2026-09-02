@@ -24,7 +24,7 @@ function isMissingDocument(error) {
 }
 
 function defaultState() {
-  return { pantry: [], shopping: [], selectedIds: [], servings: 2, version: 1 }
+  return { pantry: [], shopping: [], selectedIds: [], servings: 2, schemaVersion: 3, version: 1 }
 }
 
 async function readDocument(collection, id) {

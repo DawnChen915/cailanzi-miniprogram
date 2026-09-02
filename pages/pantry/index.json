@@ -1,6 +1,3 @@
 {
-  "navigationStyle": "custom",
-  "usingComponents": {
-    "page-heading": "/components/page-heading/index"
-  }
+  "navigationStyle": "custom"
 }

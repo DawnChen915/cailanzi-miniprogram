@@ -80,13 +80,13 @@ Page({
   // Enables WeChat forwarding from the home page.
   onShareAppMessage() {
     return createShareAppMessage({
-      title: '菜篮子：今天吃什么先看库存',
+      title: '菜篮子：今天吃什么先看家里有什么',
       path: '/pages/home/index',
     })
   },
 
   // Enables sharing the home page to Moments.
   onShareTimeline() {
-    return createShareTimeline({ title: '菜篮子：今天吃什么先看库存' })
+    return createShareTimeline({ title: '菜篮子：今天吃什么先看家里有什么' })
   },
 })

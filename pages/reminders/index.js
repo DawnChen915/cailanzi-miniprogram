@@ -9,7 +9,7 @@ Page({
     enabled: false,
     reminderTime: '19:00',
     leadDays: 1,
-    leadOptions: ['到期当天', '提前1天', '提前2天', '提前3天'],
+    leadOptions: ['日期当天', '提前1天', '提前2天', '提前3天'],
     availableCount: 0,
     templateId: '',
     templateReady: false,

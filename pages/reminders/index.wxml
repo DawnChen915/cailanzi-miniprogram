@@ -1,11 +1,11 @@
 <view class="reminder-page">
-  <view class="reminder-nav" style="padding-top: {{headerPaddingTop}}px;"><view class="back-control" role="button" aria-label="返回" bindtap="goBack"><image src="/assets/icons/arrow-left.svg" mode="aspectFit" /></view><text>临期提醒</text><view></view></view>
+  <view class="reminder-nav" style="padding-top: {{headerPaddingTop}}px;"><view class="back-control" role="button" aria-label="返回" bindtap="goBack"><image src="/assets/icons/arrow-left.svg" mode="aspectFit" /></view><text>食用提醒</text><view></view></view>
   <view class="reminder-content">
-    <view class="reminder-hero"><text class="hero-kicker">少浪费一点</text><text class="hero-title">每天集中提醒一次</text><text class="hero-copy">临期和过期食材会合并通知。</text></view>
+    <view class="reminder-hero"><text class="hero-kicker">少浪费一点</text><text class="hero-title">每天集中提醒一次</text><text class="hero-copy">仅提醒明确填写的保质期；建议日期仅作存放参考，不构成安全保证，也不会发送订阅消息。</text></view>
     <view class="setting-card">
       <view class="setting-row"><view><text class="setting-title">启用提醒</text><text class="setting-copy">每位成员独立设置</text></view><switch checked="{{enabled}}" color="#176b35" bindchange="toggleEnabled" /></view>
       <picker mode="time" value="{{reminderTime}}" bindchange="pickTime"><view class="setting-row"><view><text class="setting-title">提醒时间</text><text class="setting-copy">建议选在准备晚饭之前</text></view><text class="setting-value">{{reminderTime}} ›</text></view></picker>
-      <picker range="{{leadOptions}}" value="{{leadDays}}" bindchange="pickLead"><view class="setting-row"><view><text class="setting-title">提前多久</text><text class="setting-copy">到期与过期合并提醒</text></view><text class="setting-value">{{leadOptions[leadDays]}} ›</text></view></picker>
+      <picker range="{{leadOptions}}" value="{{leadDays}}" bindchange="pickLead"><view class="setting-row"><view><text class="setting-title">提前多久</text><text class="setting-copy">按明确填写的保质期提醒</text></view><text class="setting-value">{{leadOptions[leadDays]}} ›</text></view></picker>
     </view>
     <view class="subscription-card"><view class="subscription-count"><text>{{availableCount}}</text><text>次可用</text></view><view class="subscription-copy"><text class="setting-title">微信消息授权</text><text class="setting-copy">用完后可再次开启。</text></view></view>
     <view class="primary-control" bindtap="requestReminder">开启下一次微信提醒</view>

@@ -2,7 +2,7 @@
   <view class="shopping-hero" style="padding-top: {{headerPaddingTop}}px;">
     <image class="shopping-hero-bg" src="/assets/backgrounds/shopping-header.jpg" mode="aspectFill" />
     <view class="shopping-hero-content">
-      <page-heading title="采购清单" subtitle="按缺口采购，勾选后入库。" action-icon="refresh" action-aria-label="重新生成采购清单" action-variant="text" show-illustration="{{false}}" bind:action="regenerate" />
+      <page-heading title="采购清单" subtitle="独立维护，需要时从菜谱复制缺少食材。" action-icon="refresh" action-aria-label="重新生成采购清单" action-variant="text" show-illustration="{{false}}" bind:action="regenerate" />
       <view class="shopping-shortcuts">
         <view class="receipt-shortcut" bindtap="openAddShopping" hover-class="receipt-shortcut-hover">
           <image class="shortcut-icon" src="/assets/icons/plus.svg" mode="aspectFit" />
@@ -37,7 +37,7 @@
     <view class="secondary-control empty-action" bindtap="goRecipes">去选菜</view>
   </view>
 
-  <view wx:if="{{groups.length}}" class="primary-control purchase-control" bindtap="completePurchase">{{metrics.purchased ? '入库（' + metrics.purchased + '）' : '勾选后入库'}}</view>
+  <view wx:if="{{groups.length}}" class="primary-control purchase-control" bindtap="completePurchase">{{metrics.purchased ? '完成采购（' + metrics.purchased + '）' : '勾选已购食材'}}</view>
 </view>
 
 <canvas canvas-id="shoppingPosterCanvas" class="shopping-poster-canvas" style="width: 750px; height: {{shoppingPosterHeight}}px;"></canvas>
@@ -54,12 +54,10 @@
 
 <view wx:if="{{purchaseModalOpen}}" class="modal-mask" bindtap="closePurchaseModal">
   <view class="shopping-modal" catchtap="noop">
-    <view class="modal-head"><text>易腐食材按新批次入库</text><view class="close-control" aria-label="关闭" bindtap="closePurchaseModal"><image src="/assets/icons/close.svg" mode="aspectFit" /></view></view>
-    <text class="purchase-hint">可为本次勾选的蔬菜、水果、肉蛋奶和水产设置同一个到期日；不确定可以暂不填写，之后在库存中单独修改。</text>
-    <view class="date-row">
-      <picker class="date-picker" mode="date" start="2020-01-01" end="{{purchaseDateMaximum}}" value="{{purchaseExpireDate}}" bindchange="pickPurchaseExpireDate"><view class="field picker-field">{{purchaseExpireDate || '选择到期日期（可选）'}} ›</view></picker>
-      <view wx:if="{{purchaseExpireDate}}" class="clear-date" bindtap="clearPurchaseExpireDate">清除</view>
-    </view>
-    <view class="modal-actions"><view class="secondary-control" bindtap="closePurchaseModal">取消</view><view class="primary-control" bindtap="finishPurchase">确认入库</view></view>
+    <view class="modal-head"><text>完成本次采购</text><view class="close-control" aria-label="关闭" bindtap="closePurchaseModal"><image src="/assets/icons/close.svg" mode="aspectFit" /></view></view>
+    <text class="purchase-hint">采购清单和家中食材彼此独立。加入食材时会跳过调味品和已经存在的食材，并自动套用存放建议。</text>
+    <view class="purchase-choice" data-add="false" bindtap="finishPurchase"><text class="purchase-choice-title">仅清除已购</text><text>从清单移除勾选项，不改变家中食材</text></view>
+    <view class="purchase-choice primary" data-add="true" bindtap="finishPurchase"><text class="purchase-choice-title">加入食材并清除</text><text>把尚未存在的非调味品加入食材管理</text></view>
+    <view class="secondary-control" bindtap="closePurchaseModal">取消</view>
   </view>
 </view>
