@@ -136,6 +136,7 @@ class DinnerStore {
     if (!store.recipes.length) return
     const isAllowed = (id) => !this.isExcluded(id)
     const { status, shared, synced, upcoming, date } = this.state
+    if (status === 'decided') store.dropDinnerShopping(this.omittedShoppingIds())
     if (status === 'open' && !shared && !this.state.dishes.every(isAllowed)) this.update({ dishes: this.withReplacements(isAllowed) })
     const prepared = this.preparedDishes()
     const announcesOther = !synced && prepared.length > 0 && prepared.join() !== this.state.dishes.join()
@@ -222,9 +223,24 @@ class DinnerStore {
 
   recipesOf(ids) { return ids.map((id) => store.findRecipe(id)).filter(Boolean) }
 
+  // Everything tonight's dishes need, minus garnishes that will be left out.
+  shoppingItems() {
+    const recipes = this.recipesOf(this.state.dishes).map((recipe) => {
+      const { omittedIds } = preferenceStore.recipeMeta(recipe)
+      return { ...recipe, ingredients: (recipe.ingredients || []).filter((item) => !omittedIds.includes(item[0])) }
+    })
+    return planner.shoppingItemsFor(recipes, this.state.servings)
+  }
+
+  // Rows that are on tonight's full list only because of garnishes someone avoids.
+  omittedShoppingIds() {
+    const needed = new Set(this.shoppingItems().map((item) => item.id))
+    return planner.shoppingItemsFor(this.recipesOf(this.state.dishes), this.state.servings).map((item) => item.id).filter((id) => !needed.has(id))
+  }
+
   writeShopping() {
     const bought = new Set(this.state.bought)
-    return store.setDinnerShopping(planner.shoppingItemsFor(this.recipesOf(this.state.dishes), this.state.servings).filter((item) => !bought.has(item.id)))
+    return store.setDinnerShopping(this.shoppingItems().filter((item) => !bought.has(item.id)))
   }
 
   // Rebuilds the whole list on request, including things bought earlier today.
@@ -451,11 +467,13 @@ class DinnerStore {
   dishDetail(id) {
     const recipe = store.findRecipe(id)
     if (!recipe) return null
+    const { omittedIds, omitNotice } = preferenceStore.recipeMeta(recipe)
     return {
       ...recipe,
+      omitNotice,
       slotLabel: planner.SLOT_LABELS[planner.classifyRecipe(recipe)],
       servings: this.state.servings,
-      ingredientsView: store.ingredientsView(planner.dishIngredients(recipe, this.state.servings, Math.max(1, this.state.dishes.length))),
+      ingredientsView: store.ingredientsView(planner.dishIngredients(recipe, this.state.servings, Math.max(1, this.state.dishes.length)), omittedIds),
       steps: store.recipeSteps(recipe),
     }
   }
@@ -466,7 +484,7 @@ class DinnerStore {
     const decorate = (recipe) => {
       const names = wantedBy[recipe.id] || []
       const mainIds = new Set(planner.mainIngredientIds(recipe))
-      const { excludedBy } = preferenceStore.recipeMeta(recipe)
+      const { excludedBy, omitted, omittedIds } = preferenceStore.recipeMeta(recipe)
       return {
         id: recipe.id,
         name: recipe.name,
@@ -474,8 +492,8 @@ class DinnerStore {
         imageFileId: recipe.imageFileId,
         catalogImageFileId: recipe.catalogImageFileId,
         slotLabel: planner.SLOT_LABELS[planner.classifyRecipe(recipe)],
-        mainText: recipe.ingredients.filter((item) => mainIds.has(item[0])).map((item) => item[1]).slice(0, 3).join('、'),
-        avoidText: excludedBy.length ? `有人忌口：${excludedBy.join('、')}` : '',
+        mainText: recipe.ingredients.filter((item) => mainIds.has(item[0]) && !omittedIds.includes(item[0])).map((item) => item[1]).slice(0, 3).join('、'),
+        avoidText: excludedBy.length ? `有人忌口：${excludedBy.join('、')}` : omitted.length ? `别放${omitted.join('、')}（有人不吃）` : '',
         wantedCount: names.length,
         wantedText: names.length ? `${names.slice(0, 3).join('、')}${names.length > 3 ? `等 ${names.length} 人` : ''}想吃` : '',
       }

@@ -1,6 +1,6 @@
 const { callCloud } = require('../utils/cloud')
 const { authStore } = require('./auth-store')
-const { avoidedIn } = require('../utils/diet-rules')
+const { reviewRecipe } = require('../utils/diet-rules')
 
 const STORAGE_KEY = 'cailanzi_recipe_preferences_v1'
 const CLOUD_CACHE_TTL_MS = 5 * 60 * 1000
@@ -75,14 +75,17 @@ class PreferenceStore {
   recipeMeta(recipe) {
     const id = recipe && recipe.id
     const history = this.data.historySummary[id] || {}
-    const excludedBy = avoidedIn(recipe, this.exclusions())
+    const { avoided, omitted, omittedIds } = reviewRecipe(recipe, this.exclusions())
     return {
       favorite: this.data.favoriteIds.includes(id),
       hidden: this.data.hiddenIds.includes(id),
       liked: this.data.likedIds.includes(id),
       disliked: this.data.dislikedIds.includes(id),
-      excluded: excludedBy.length > 0,
-      excludedBy,
+      excluded: avoided.length > 0,
+      excludedBy: avoided,
+      omitted,
+      omittedIds,
+      omitNotice: omitted.length ? `有人不吃${omitted.join('、')}，做的时候别放。` : '',
       cookedCount: Number(history.cookedCount || 0),
       lastCookedAt: history.lastCookedAt || null,
     }

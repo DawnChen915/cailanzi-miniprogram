@@ -47,7 +47,7 @@
       <view wx:else class="custom-manage-row household-image-row"><view bindtap="changeHouseholdRecipeImage">{{publicImageUploading ? '上传中…' : activeRecipe.hasHouseholdImage ? '更换家庭图片' : '上传家庭做菜图片'}}</view><view wx:if="{{activeRecipe.hasHouseholdImage}}" class="delete" bindtap="deleteHouseholdRecipeImage">移除</view></view>
       <view class="wish-banner {{activeRecipe.wantedByMe ? 'active' : ''}}" data-id="{{activeRecipe.id}}" bindtap="toggleWish"><view><text class="wish-banner-title">{{activeRecipe.wantedByMe ? '我也想吃这道菜' : '想让家人知道你想吃？'}}</text><text class="wish-banner-copy">{{activeRecipe.wishCount ? activeRecipe.wishCount + ' 位家人今天想吃' : '点一下，家人在今晚菜单里能看到'}}</text></view><text class="wish-banner-action">{{activeRecipe.wantedByMe ? '已想吃 ✓' : '我想吃'}}</text></view>
       <view class="preference-actions"><view class="preference-action {{activeRecipe.liked ? 'active' : ''}}" data-reaction="like" bindtap="rateRecipe">{{activeRecipe.liked ? '喜欢 ✓' : '喜欢'}}</view><view class="preference-action {{activeRecipe.disliked ? 'negative' : ''}}" data-reaction="dislike" bindtap="rateRecipe">{{activeRecipe.disliked ? '不喜欢 ✓' : '不喜欢'}}</view><view class="preference-action" bindtap="hideRecipe">减少推荐</view></view>
-      <recipe-content ingredients="{{activeRecipe.ingredientsView}}" steps="{{activeRecipe.steps}}" />
+      <recipe-content ingredients="{{activeRecipe.ingredientsView}}" steps="{{activeRecipe.steps}}" notice="{{activeRecipe.omitNotice}}" />
     </scroll-view>
     <view class="modal-actions"><view class="secondary-control" bindtap="closeModal">关闭</view><view class="primary-control" data-id="{{activeRecipe.id}}" bindtap="toggleRecipe">{{activeRecipe.selected ? '今晚不做了' : '加到今晚'}}</view></view>
   </view>

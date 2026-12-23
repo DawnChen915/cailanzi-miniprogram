@@ -673,13 +673,14 @@ class KitchenStore {
     const selected = new Set(selectedIds)
     const allRecipes = this.recipes.map((recipe) => {
       const mainIds = new Set(mainIngredientIds(recipe))
+      const meta = preferenceStore.recipeMeta(recipe)
       return {
         ...recipe,
-        ...preferenceStore.recipeMeta(recipe),
+        ...meta,
         ...householdStore.wishMeta(recipe.id),
         slot: classifyRecipe(recipe),
         slotLabel: SLOT_LABELS[classifyRecipe(recipe)],
-        mainText: (recipe.ingredients || []).filter((item) => mainIds.has(item[0])).map((item) => item[1]).slice(0, 4).join('、'),
+        mainText: (recipe.ingredients || []).filter((item) => mainIds.has(item[0]) && !meta.omittedIds.includes(item[0])).map((item) => item[1]).slice(0, 4).join('、'),
         selected: selected.has(recipe.id),
       }
     })
@@ -1004,6 +1005,14 @@ class KitchenStore {
     return this.metrics().shopping
   }
 
+  // Drops generated rows that will be left out of tonight's dishes; anything added by hand stays.
+  dropDinnerShopping(ids) {
+    const shopping = this.state.shopping.filter((item) => isManualShopping(item) || !ids.includes(item.id))
+    if (shopping.length === this.state.shopping.length) return
+    this.state.shopping = shopping
+    this.persist()
+  }
+
   // Moves one assumed-at-home seasoning onto the visible list when the user says it has run out.
   needBasic(id) {
     this.state.shopping = this.state.shopping.map((item) => item.id === id ? { ...item, id: `${MANUAL_SHOPPING_PREFIX}${Date.now()}`, sources: ['家里没有了'], checked: false } : item)
@@ -1073,13 +1082,14 @@ class KitchenStore {
       ...householdStore.wishMeta(recipe.id),
       selected,
       servings: recipe.base,
-      ingredientsView: this.ingredientsView((recipe.ingredients || []).map((item) => ({ ingredientId: item[0], name: item[1], category: item[2], quantity: item[3], unit: item[4] }))),
+      ingredientsView: this.ingredientsView((recipe.ingredients || []).map((item) => ({ ingredientId: item[0], name: item[1], category: item[2], quantity: item[3], unit: item[4] })), preferenceStore.recipeMeta(recipe).omittedIds),
       steps: this.recipeSteps(recipe),
     }
   }
 
-  ingredientsView(ingredients) {
-    return ingredients.map((item) => ({ id: `${item.ingredientId}:${item.unit}`, name: item.name, iconPath: ingredientIconPath(item.name), categoryEmoji: categoryEmoji(item.category), amountText: quantityText(item.quantity, item.unit) }))
+  // Garnishes someone at home avoids stay listed but are marked, so nobody adds them out of habit.
+  ingredientsView(ingredients, omittedIds = []) {
+    return ingredients.map((item) => ({ id: `${item.ingredientId}:${item.unit}`, name: item.name, omitted: omittedIds.includes(item.ingredientId), iconPath: ingredientIconPath(item.name), categoryEmoji: categoryEmoji(item.category), amountText: quantityText(item.quantity, item.unit) }))
   }
 
   recipeSteps(recipe) {

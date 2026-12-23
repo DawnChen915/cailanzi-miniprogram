@@ -30,6 +30,23 @@ const OTHER_GROUPS = [
   { words: ['蘑菇', '菌菇', '菌类', '菇'], test: (name) => /菇|菌|木耳|银耳/.test(name) },
 ]
 
+// Small garnishes can simply be left out, so they do not have to cost a family the whole dish.
+const GARNISHES = [
+  { mark: '葱', names: ['葱', '小葱', '大葱', '香葱', '葱花', '葱白'] },
+  { mark: '姜', names: ['姜', '生姜', '老姜', '姜片', '姜丝'] },
+  { mark: '蒜', names: ['蒜', '大蒜', '蒜末', '蒜瓣', '蒜头'] },
+  { mark: '香菜', names: ['香菜', '芫荽'] },
+]
+// More than this per person, or a dish named after it such as “蒜蓉虾”, makes it a main ingredient again.
+const GARNISH_MAX_GRAMS = 30
+
+// Returns the garnish an ingredient stands for when the dish still works without it.
+function garnishMark(recipe, [, name, , quantity, unit]) {
+  const garnish = GARNISHES.find((item) => item.names.includes(name))
+  if (!garnish || String(recipe.name || '').includes(garnish.mark)) return ''
+  return unit === '克' && quantity / Math.max(1, Number(recipe.base) || 1) > GARNISH_MAX_GRAMS ? '' : garnish.mark
+}
+
 // “不吃海鲜” and “海鲜过敏” both mean 海鲜.
 function cleanWord(word) {
   const text = String(word || '').trim()
@@ -46,10 +63,21 @@ function isAvoided(word, ingredientName, category) {
   return name.includes(target) || Boolean(group && group.test(name))
 }
 
-// Returns the avoided words a recipe runs into, so the page can say why a dish is a problem.
-function avoidedIn(recipe, words) {
+// Sorts what a household avoids into reasons to skip a dish and garnishes to leave out of it.
+// Someone who writes “蒜过敏” never gets the dish at all, because leaving garlic out by hand can be forgotten.
+function reviewRecipe(recipe, words) {
   const ingredients = recipe && Array.isArray(recipe.ingredients) ? recipe.ingredients : []
-  return (words || []).filter((word) => ingredients.some((item) => isAvoided(word, item[1], item[2])))
+  const avoided = new Set()
+  const omitted = new Set()
+  const omittedIds = new Set()
+  ;(words || []).forEach((word) => ingredients.forEach((item) => {
+    if (!isAvoided(word, item[1], item[2])) return
+    const mark = /过敏/.test(word) ? '' : garnishMark(recipe, item)
+    if (!mark) return avoided.add(word)
+    omitted.add(mark)
+    return omittedIds.add(item[0])
+  }))
+  return { avoided: Array.from(avoided), omitted: Array.from(omitted), omittedIds: Array.from(omittedIds) }
 }
 
-module.exports = { isAvoided, avoidedIn }
+module.exports = { isAvoided, reviewRecipe }

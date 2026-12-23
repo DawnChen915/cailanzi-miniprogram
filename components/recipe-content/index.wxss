@@ -50,6 +50,10 @@
   display: block;
 }
 
+.omitted-name { color: #8a938c; text-decoration: line-through; }
+.omitted-mark { color: #a8560c; font-weight: 700; }
+.detail-notice { display: block; margin-bottom: 10rpx; padding: 16rpx 20rpx; border-radius: 14rpx; color: #8a4508; background: #fdf3e7; font-size: 24rpx; line-height: 1.5; text-align: left; }
+
 .step-row {
   display: grid;
   grid-template-columns: 42rpx minmax(0, 1fr);

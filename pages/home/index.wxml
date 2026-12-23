@@ -72,7 +72,7 @@
     <scroll-view class="detail-scroll" scroll-y enhanced show-scrollbar="{{false}}">
       <image class="detail-photo" src="{{detail.imageSource || detail.coverPath}}" mode="aspectFill" />
       <view class="detail-meta"><text>{{detail.slotLabel}}</text><text>{{detail.time}} 分钟</text></view>
-      <recipe-content ingredients-title="今晚 {{detail.servings}} 人的用量" ingredients="{{detail.ingredientsView}}" steps="{{detail.steps}}" />
+      <recipe-content ingredients-title="今晚 {{detail.servings}} 人的用量" ingredients="{{detail.ingredientsView}}" steps="{{detail.steps}}" notice="{{detail.omitNotice}}" />
     </scroll-view>
     <view class="detail-actions"><view class="danger-control" bindtap="removeDish">今晚不做</view><view class="primary-control" bindtap="closeDetail">知道了</view></view>
   </view>

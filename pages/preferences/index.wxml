@@ -10,6 +10,7 @@
       <view class="custom-row"><input maxlength="20" value="{{customIngredient}}" placeholder="添加其他食材" bindinput="inputCustom" bindconfirm="addCustom" /><view class="add-custom" bindtap="addCustom">添加</view></view>
       <text wx:if="{{familyText}}" class="section-note">家人还设了：{{familyText}}</text>
       <text wx:if="{{effectText}}" class="section-note">{{effectText}}</text>
+      <text wx:if="{{garnishText}}" class="section-note">{{garnishText}}</text>
     </view>
 
     <picker range="{{timeLabels}}" value="{{preferredTimeIndex}}" bindchange="pickTime"><view class="section-card time-card"><view><text class="section-title">常用做饭时长</text><text class="section-copy">超时菜谱会降低优先级。</text></view><view class="time-choice"><text class="time-value">{{timeLabels[preferredTimeIndex]}}</text><image src="/assets/icons/chevron-right.svg" mode="aspectFit" /></view></view></picker>
