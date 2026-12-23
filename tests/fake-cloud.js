@@ -48,6 +48,10 @@ class FakeCloud {
       getWXContext: () => ({ OPENID: this.openId }),
       openapi: {},
       deleteFile: async () => ({}),
+      uploadFile: async ({ cloudPath, fileContent }) => {
+        fileContent.destroy()
+        return { fileID: `cloud://test/${cloudPath}` }
+      },
     }
   }
 

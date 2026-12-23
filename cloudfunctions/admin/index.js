@@ -16,13 +16,14 @@ const VALID_STATUSES = ['pending', 'confirmed', 'shopping', 'completed', 'cancel
 const RECIPE_COVER_KEYS = ['chicken', 'pork', 'beef', 'seafood', 'egg', 'tofu', 'leafy', 'roots', 'soup', 'noodles', 'rice', 'dumpling']
 const RECIPE_COVER_VERSION = 'v1'
 const RECIPE_COVER_V2_VERSION = 'v2'
-const RECIPE_COVER_V2_COUNT = 50
+// A byte-for-byte copy of database/recipes.import.json, because a cloud function can only read its own directory.
+const RECIPE_CATALOG_FILE = path.join(__dirname, 'recipes.jsonl')
 
 const coverIngredientGroups = {
   beef: ['beef', 'beef-brisket'],
   chicken: ['chicken', 'chicken-breast', 'chicken-wing', 'duck'],
   pork: ['pork', 'pork-belly', 'pork-mince', 'rib'],
-  roots: ['potato', 'eggplant', 'winter-melon', 'yam', 'bitter-melon', 'cucumber', 'wood-ear', 'zucchini'],
+  roots: ['potato', 'eggplant', 'winter-melon', 'yam', 'bitter-melon', 'cucumber', 'wood-ear', 'zucchini', 'lotus-root', 'luffa', 'king-oyster-mushroom', 'enoki'],
 }
 
 function recipeIngredientIds(recipe) {
@@ -42,7 +43,7 @@ function recipeCoverKey(recipe) {
   if (ids.has('noodle')) return 'noodles'
   if (ids.has('rice')) return 'rice'
   if ((recipe && recipe.ingredients || []).some((item) => item && item[2] === 'aquatic')) return 'seafood'
-  if (ids.has('tofu')) return 'tofu'
+  if (ids.has('tofu') || ids.has('dried-tofu')) return 'tofu'
   if (hasAnyIngredient(ids, coverIngredientGroups.beef)) return 'beef'
   if (hasAnyIngredient(ids, coverIngredientGroups.chicken)) return 'chicken'
   if (hasAnyIngredient(ids, coverIngredientGroups.pork)) return 'pork'
@@ -64,10 +65,10 @@ async function listAllRecipes() {
   return result
 }
 
-// Uploads curated covers once and assigns their cloud file IDs to every public recipe by ingredient family.
-async function seedRecipeCovers() {
+// Uploads the requested category covers and returns their cloud file IDs by key.
+async function uploadRecipeCovers(keys) {
   const coverDirectory = path.join(__dirname, 'recipe-covers')
-  const uploaded = await Promise.all(RECIPE_COVER_KEYS.map(async (key) => {
+  const uploaded = await Promise.all(keys.map(async (key) => {
     const localPath = path.join(coverDirectory, `${key}.jpg`)
     if (!fs.existsSync(localPath)) throw new Error(`缺少菜谱封面：${key}.jpg`)
     const result = await cloud.uploadFile({
@@ -76,7 +77,12 @@ async function seedRecipeCovers() {
     })
     return [key, result.fileID]
   }))
-  const fileIds = uploaded.reduce((result, [key, fileId]) => { result[key] = fileId; return result }, {})
+  return uploaded.reduce((result, [key, fileId]) => { result[key] = fileId; return result }, {})
+}
+
+// Assigns a category cover to every public recipe, replacing whatever cover it had.
+async function seedRecipeCovers() {
+  const fileIds = await uploadRecipeCovers(RECIPE_COVER_KEYS)
   const catalog = await listAllRecipes()
   const updates = catalog.map((recipe) => ({ id: recipe._id, key: recipeCoverKey(recipe), fileId: fileIds[recipeCoverKey(recipe)] }))
   for (let index = 0; index < updates.length; index += 20) {
@@ -84,7 +90,25 @@ async function seedRecipeCovers() {
       data: { imageFileId: item.fileId, coverKey: item.key, coverVersion: RECIPE_COVER_VERSION, updatedAt: db.serverDate() },
     })))
   }
-  return { version: RECIPE_COVER_VERSION, uploaded: uploaded.length, recipesUpdated: updates.length, fileIds }
+  return { version: RECIPE_COVER_VERSION, uploaded: RECIPE_COVER_KEYS.length, recipesUpdated: updates.length, fileIds }
+}
+
+// Adds the catalog recipes this database does not have yet. Existing records, including their covers and
+// admin edits, are never written, so the action can be repeated after a timeout.
+async function addMissingRecipes() {
+  const catalog = fs.readFileSync(RECIPE_CATALOG_FILE, 'utf8').trim().split(/\r?\n/).map((line) => JSON.parse(line))
+  const existing = new Set((await listAllRecipes()).map((recipe) => recipe._id))
+  const missing = catalog.filter((recipe) => !existing.has(recipe._id))
+  const fileIds = await uploadRecipeCovers(Array.from(new Set(missing.map(recipeCoverKey))))
+  for (let index = 0; index < missing.length; index += 20) {
+    await Promise.all(missing.slice(index, index + 20).map(({ _id, ...recipe }) => {
+      const coverKey = recipeCoverKey(recipe)
+      return recipes.doc(_id).set({
+        data: { ...recipe, imageFileId: fileIds[coverKey], coverKey, coverVersion: RECIPE_COVER_VERSION, updatedAt: db.serverDate() },
+      })
+    }))
+  }
+  return { added: missing.length, names: missing.map((recipe) => recipe.name), total: existing.size + missing.length }
 }
 
 function loadRecipeCoverV2Manifest() {
@@ -94,8 +118,8 @@ function loadRecipeCoverV2Manifest() {
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
   const files = Array.isArray(manifest.files) ? manifest.files : []
   const ids = files.map((item) => item && item.recipeId)
-  if (manifest.version !== RECIPE_COVER_V2_VERSION || files.length !== RECIPE_COVER_V2_COUNT || new Set(ids).size !== files.length) {
-    throw new Error(`AI 菜谱封面清单必须包含 ${RECIPE_COVER_V2_COUNT} 个不重复的 v2 记录`)
+  if (manifest.version !== RECIPE_COVER_V2_VERSION || !files.length || new Set(ids).size !== files.length) {
+    throw new Error('AI 菜谱封面清单必须是不重复的 v2 记录')
   }
   files.forEach((item) => {
     if (!/^[a-z0-9][a-z0-9-]{1,119}$/.test(item.recipeId || '')) throw new Error(`菜谱封面 ID 无效：${item.recipeId}`)
@@ -183,17 +207,14 @@ async function createRecipeCoverRun(runId, data) {
   return recipeCoverRuns.doc(runId).set({ data })
 }
 
-// Uploads and verifies all 50 v2 files before switching recipe records; failures restore the prior catalog mapping.
+// Uploads and verifies every v2 file before switching recipe records; failures restore the prior catalog mapping.
+// Recipes that have no v2 file yet keep the cover they already have.
 async function seedRecipeCoversV2() {
   const { coverDirectory, manifest, files } = loadRecipeCoverV2Manifest()
   const catalog = (await listAllRecipes()).filter((recipe) => recipe.published !== false)
   const catalogById = new Map(catalog.map((recipe) => [recipe._id, recipe]))
-  const manifestIds = new Set(files.map((item) => item.recipeId))
   const missingInDatabase = files.filter((item) => !catalogById.has(item.recipeId)).map((item) => item.recipeId)
-  const missingInManifest = catalog.filter((recipe) => !manifestIds.has(recipe._id)).map((recipe) => recipe._id)
-  if (missingInDatabase.length || missingInManifest.length) {
-    throw new Error(`AI 菜谱封面与数据库不一致；数据库缺少：${missingInDatabase.join(', ') || '无'}；清单缺少：${missingInManifest.join(', ') || '无'}`)
-  }
+  if (missingInDatabase.length) throw new Error(`AI 菜谱封面与数据库不一致；数据库缺少：${missingInDatabase.join(', ')}`)
 
   const runId = `recipe-covers-v2-${Date.now()}`
   const previousImages = files.map((item) => {
@@ -370,6 +391,10 @@ exports.main = async (event = {}) => {
       const recipe = validateRecipe(event.payload)
       await recipes.doc(recipe.id).set({ data: recipe.data })
       return { success: true, data: { id: recipe.id } }
+    }
+
+    if (event.action === 'addMissingRecipes') {
+      return { success: true, data: await addMissingRecipes() }
     }
 
     if (event.action === 'seedRecipeCovers') {

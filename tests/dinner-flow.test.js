@@ -1,6 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { createProductionCloud } = require('./fake-cloud')
+const { loadRecipes } = require('./helpers')
 const { Phone } = require('./phone')
 
 const DAY = 86400000
@@ -254,7 +255,7 @@ test('菜谱能按食材搜，加减菜会同步到今晚', async () => {
   const { phone, home } = await openHome(createProductionCloud(), 'host')
   const recipes = phone.open('recipes')
   recipes.searchRecipes({ detail: { value: '鸡蛋' } })
-  assert.equal(recipes.data.recipes.length, 11)
+  assert.equal(recipes.data.recipes.length, loadRecipes().filter((recipe) => recipe.name.includes('鸡蛋') || recipe.ingredients.some((item) => item[1].includes('鸡蛋'))).length)
   recipes.searchRecipes({ detail: { value: '番茄' } })
   assert.ok(recipes.data.recipes.some((recipe) => recipe.name === '西红柿炒鸡蛋'))
   recipes.searchRecipes({ detail: { value: '' } })

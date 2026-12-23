@@ -4,7 +4,7 @@ const ingredientGroups = {
   beef: ['beef', 'beef-brisket'],
   chicken: ['chicken', 'chicken-breast', 'chicken-wing', 'duck'],
   pork: ['pork', 'pork-belly', 'pork-mince', 'rib'],
-  roots: ['potato', 'eggplant', 'winter-melon', 'yam', 'bitter-melon', 'cucumber', 'wood-ear', 'zucchini'],
+  roots: ['potato', 'eggplant', 'winter-melon', 'yam', 'bitter-melon', 'cucumber', 'wood-ear', 'zucchini', 'lotus-root', 'luffa', 'king-oyster-mushroom', 'enoki'],
 }
 
 function ingredientIds(recipe) {
@@ -24,7 +24,7 @@ function recipeCoverKey(recipe) {
   if (ids.has('noodle')) return 'noodles'
   if (ids.has('rice')) return 'rice'
   if ((recipe && recipe.ingredients || []).some((item) => item && item[2] === 'aquatic')) return 'seafood'
-  if (ids.has('tofu')) return 'tofu'
+  if (ids.has('tofu') || ids.has('dried-tofu')) return 'tofu'
   if (hasAny(ids, ingredientGroups.beef)) return 'beef'
   if (hasAny(ids, ingredientGroups.chicken)) return 'chicken'
   if (hasAny(ids, ingredientGroups.pork)) return 'pork'

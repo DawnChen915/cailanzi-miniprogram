@@ -38,9 +38,23 @@ node scripts/configure-local.mjs
 
 ## 菜谱来源
 
-扩展菜谱参考并改编自 [Anduin2017/HowToCook](https://github.com/Anduin2017/HowToCook)（Unlicense）。原始做法已按本项目的人数换算和买菜清单字段进行精简整理。
+现有 100 道公共菜谱：荤菜 24、素菜 40、汤 30、主食 6。`source` 为 `adapted-from-howtocook` 的菜谱参考并改编自 [Anduin2017/HowToCook](https://github.com/Anduin2017/HowToCook)（Unlicense）。原始做法已按本项目的人数换算和买菜清单字段进行精简整理。`source` 为 `cailanzi-original` 的是按家常做法自己写的。
 
-公共菜谱数据以云数据库 `recipes` 集合为准。`database/recipes.import.json` 已按微信云开发导入要求整理为 JSON Lines 格式（一行一个菜谱对象），可直接导入 `recipes` 集合；如果集合里已有同 `_id` 菜谱，导入前请清空 `recipes` 或选择覆盖/更新已有记录。公共菜谱缺少人工维护的热量时，会根据食材、用量和基础份数展示“约千卡/人”的估算值。家庭成员自建的餐谱保存在 `custom_recipes` 集合，可记录成品图和每人份热量，并只对当前家庭可见；公共菜谱的家庭成品图保存在 `recipe_household_images`，同一家庭共享、不同家庭隔离。
+公共菜谱数据以云数据库 `recipes` 集合为准。`database/recipes.import.json` 已按微信云开发导入要求整理为 JSON Lines 格式（一行一个菜谱对象），首次部署时可直接导入 `recipes` 集合。公共菜谱缺少人工维护的热量时，会根据食材、用量和基础份数展示“约千卡/人”的估算值。家庭成员自建的餐谱保存在 `custom_recipes` 集合，可记录成品图和每人份热量，并只对当前家庭可见；公共菜谱的家庭成品图保存在 `recipe_household_images`，同一家庭共享、不同家庭隔离。
+
+### 给已上线的环境补新菜谱
+
+不要在控制台重新导入整个文件，那样可能冲掉已有菜谱的封面。请这样做：
+
+1. 改 `database/recipes.import.json`，再把它复制为 `cloudfunctions/admin/recipes.jsonl`（两份必须一致，自动测试会检查）。
+2. 上传并部署 `admin` 云函数，把它的超时时间调到 60 秒以上。
+3. 用管理员账号在微信开发者工具的控制台执行：
+
+```js
+wx.cloud.callFunction({ name: 'admin', data: { action: 'addMissingRecipes' } }).then((res) => console.log(res.result))
+```
+
+它只新增数据库里没有的菜，并配上分类封面；已有菜谱的内容、封面和上下架状态都不会改。中途超时可以直接再执行一次。如果以前从数据库里彻底删除过某道公共菜谱，它会被重新加回来；不想要的菜请把 `published` 改为 `false`，不要删除。
 
 ## 前端结构
 
@@ -68,7 +82,7 @@ node scripts/configure-local.mjs
 ## 今晚菜单怎么工作
 
 - 每天自动配一桌：1 人一荤一素；2–3 人一荤一素一汤；4 人两荤一素一汤；5–6 人两荤两素一汤；7–8 人三荤两素一汤。面、饭、粥、饺子不会自动配，可以自己加。
-- 前两天吃过的菜只有在同类没有别的可选时才会再出现，一周内吃过的会明显减少；忌口和“减少推荐”的菜不会配，收藏和喜欢的更常出现，超过常用时长的更少出现。
+- 前两天吃过的菜只有在同类没有别的可选时才会再出现，一周内吃过的很少再出现；忌口和“减少推荐”的菜不会配，收藏和喜欢的更常出现，超过常用时长的更少出现。
 - 用量按人数换算。菜谱原本是单独一道菜的量，所以菜多时每道会相应减量，个数取整。
 - “发给家人选”会带上今晚的菜和每类一道备选。打开链接的人不会加入家庭，只能看到这一桌并选择想吃的菜；链接只在当天有效，拿到链接的人都能点菜。
 - 同一家庭每天只有一桌菜，成员看到的是同一份。家庭成员在菜谱里点“想吃”，也会出现在今晚菜单里。
@@ -117,7 +131,7 @@ node scripts/configure-local.mjs
 - `reminders`：保存个人提醒设置、登记订阅授权，并由定时触发器聚合发送临期提醒
 - `recommendations`：保存个人菜谱偏好，并保留旧版做菜记录接口
 - `orders`：后续商业化版本预留，当前小程序未调用
-- `admin`：管理员订单和菜谱操作，以 `admins` 集合为最终授权依据
+- `admin`：管理员订单和菜谱操作，包括补齐新菜谱，以 `admins` 集合为最终授权依据
 
 首次部署时，依次右键 `auth`、`household`、`dinner`、`kitchen`、`reminders`、`recommendations` 云函数目录，选择“上传并部署：云端安装依赖”。`kitchen` 云函数包含 `config.json`，用于声明 `ocr.printedText` 云调用权限；`reminders` 的 `config.json` 会声明订阅消息云调用权限并创建每 10 分钟触发一次的定时器。使用“扫小票入库”前，需要确认当前云环境已支持 OCR 云调用。小票图片会先在客户端压缩，云函数只接受 2MB 以内的 JPG/PNG，并在识别后尽力删除临时云文件。真实小票 OCR 会记录到当前用户的 `users` 文档里，默认每人每天最多识别 30 次，用于控制免费额度和异常调用。调试解析规则时，可以在云函数测试里调用 `kitchen` 的 `scanReceipt`，直接传 `{ "action": "scanReceipt", "lines": ["生菜 400g", "鸡腿肉 260克", "2x 鸡蛋", "大米 1袋", "青椒 半斤"] }`，这种文本调试不会调用 OCR，也不会消耗每日额度。启用订单或管理后台时，再部署 `orders`、`admin`。
 

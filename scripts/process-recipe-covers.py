@@ -25,8 +25,8 @@ def read_jobs(file_path: Path) -> list[dict]:
     jobs = [json.loads(line) for line in file_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     recipe_ids = [job["recipeId"] for job in jobs]
     output_files = [job["outputFile"] for job in jobs]
-    if len(jobs) != 50 or len(set(recipe_ids)) != len(jobs) or len(set(output_files)) != len(jobs):
-        raise ValueError("菜谱任务必须是 50 个不重复的 recipeId 和 outputFile")
+    if not jobs or len(set(recipe_ids)) != len(jobs) or len(set(output_files)) != len(jobs):
+        raise ValueError("菜谱任务的 recipeId 和 outputFile 不能为空或重复")
     return jobs
 
 
@@ -106,7 +106,16 @@ def build_contact_sheet(entries: list[dict], image_directory: Path, output_path:
 def process(jobs: list[dict], source_directory: Path, output_directory: Path, allow_partial: bool,
             contact_sheet: Path | None, write_cloud_manifest: bool) -> None:
     """Process existing sources; require the complete catalog before producing deployable cloud assets."""
-    missing = [job["recipeId"] for job in jobs if not (source_directory / job["outputFile"]).exists()]
+    # Covers released earlier are kept as they are, so a later batch does not need their source images again.
+    released = {}
+    manifest_path = output_directory / "manifest.json"
+    if write_cloud_manifest and manifest_path.exists():
+        previous = json.loads(manifest_path.read_text(encoding="utf-8")).get("files", [])
+        released = {entry["recipeId"]: entry for entry in previous if (output_directory / entry["fileName"]).exists()}
+    missing = [
+        job["recipeId"] for job in jobs
+        if job["recipeId"] not in released and not (source_directory / job["outputFile"]).exists()
+    ]
     if missing and not allow_partial:
         raise FileNotFoundError(f"缺少 {len(missing)} 张源图：{', '.join(missing)}")
 
@@ -114,6 +123,8 @@ def process(jobs: list[dict], source_directory: Path, output_directory: Path, al
     for job in jobs:
         source_path = source_directory / job["outputFile"]
         if not source_path.exists():
+            if job["recipeId"] in released:
+                entries.append(released[job["recipeId"]])
             continue
         output_path = output_directory / job["outputFile"]
         details = save_release_image(source_path, output_path)
@@ -131,8 +142,8 @@ def process(jobs: list[dict], source_directory: Path, output_directory: Path, al
         })
 
     if write_cloud_manifest:
-        if len(entries) != 50:
-            raise ValueError(f"只有 {len(entries)} 张发布图，不能写入云端清单")
+        if len(entries) != len(jobs):
+            raise ValueError(f"{len(jobs)} 道菜只有 {len(entries)} 张发布图，不能写入云端清单")
         manifest = {
             "version": "v2",
             "promptVersion": jobs[0]["promptVersion"],
@@ -140,7 +151,7 @@ def process(jobs: list[dict], source_directory: Path, output_directory: Path, al
             "generatedAt": datetime.now(timezone.utc).isoformat(),
             "files": entries,
         }
-        (output_directory / "manifest.json").write_text(
+        manifest_path.write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
 
@@ -155,7 +166,7 @@ def process(jobs: list[dict], source_directory: Path, output_directory: Path, al
 
 
 def verify_release(jobs: list[dict], directory: Path) -> None:
-    """Verify the deployable directory has exactly one valid WebP for every configured recipe."""
+    """Verify every deployable WebP against the manifest and list recipes still on a category cover."""
     manifest_path = directory / "manifest.json"
     if not manifest_path.exists():
         raise FileNotFoundError(f"缺少云端清单：{manifest_path}")
@@ -164,8 +175,9 @@ def verify_release(jobs: list[dict], directory: Path) -> None:
     expected_names = {job["outputFile"] for job in jobs}
     actual_names = {path.name for path in directory.glob("*.webp")}
     manifest_names = {entry.get("fileName") for entry in files}
-    if len(files) != 50 or actual_names != expected_names or manifest_names != expected_names:
-        raise ValueError("云端目录、manifest 和 50 道菜谱的文件集合不一致")
+    if actual_names != manifest_names or len(files) != len(manifest_names) or manifest_names - expected_names:
+        raise ValueError("云端目录和 manifest 的文件不一致，或包含菜谱里没有的封面")
+    without_cover = [job["recipeId"] for job in jobs if job["outputFile"] not in manifest_names]
 
     warnings = []
     for entry in files:
@@ -181,7 +193,10 @@ def verify_release(jobs: list[dict], directory: Path) -> None:
         if not TARGET_MIN_BYTES <= len(file_bytes) <= TARGET_MAX_BYTES:
             warnings.append(f"{entry['recipeId']}={len(file_bytes)} bytes")
 
-    print("发布校验通过：50/50，WebP=50，尺寸 720x480，SHA-256 全部匹配，单张均不超过 150 KB。")
+    print(f"发布校验通过：{len(files)} 张 WebP，尺寸 720x480，SHA-256 全部匹配，单张均不超过 150 KB。")
+    if without_cover:
+        print(f"还有 {len(without_cover)} 道菜没有专属封面，会使用分类封面：")
+        print(",".join(without_cover))
     if warnings:
         print(f"体积目标提示（不阻断发布）：{len(warnings)} 张不在 60-120 KB；" + ", ".join(warnings[:8]))
 

@@ -7,10 +7,11 @@ const HARD_REPEAT_DAYS = 2
 const FULL_REPEAT_DAYS = 7
 
 function classifyRecipe(recipe) {
-  const name = String(recipe && recipe.name || '')
+  // Notes in brackets, as in “排骨汤（少盐）”, must not hide what kind of dish it is.
+  const name = String(recipe && recipe.name || '').replace(/[（(].*$/, '').trim()
   const ingredients = recipe && Array.isArray(recipe.ingredients) ? recipe.ingredients : []
   if (/(面|饭|粥|饺子?|馄饨|粉|饼|米线|年糕|汤圆|馒头|包子)$/.test(name)) return 'staple'
-  if (/汤|羹/.test(name) && !/蛋羹/.test(name)) return 'soup'
+  if (/(汤|羹)$/.test(name) && !/蛋羹$/.test(name)) return 'soup'
   if (ingredients.some((item) => ['meat', 'aquatic'].includes(item[2]))) return 'meat'
   return 'veg'
 }
@@ -60,7 +61,7 @@ function recipeWeight(recipe, context) {
   if (meta.liked) weight *= 1.6
   if (meta.disliked) weight *= 0.15
   if (Number(recipe.time || 0) > context.maxTime) weight *= 0.12
-  if (days !== undefined && days < FULL_REPEAT_DAYS) weight *= Math.max(0.1, (days - 1) / FULL_REPEAT_DAYS)
+  if (days !== undefined && days < FULL_REPEAT_DAYS) weight *= Math.max(0.02, ((days - 1) / FULL_REPEAT_DAYS) ** 2)
   const usedIngredients = new Set(context.menu.reduce((ids, item) => ids.concat(mainIngredientIds(item)), []))
   if (mainIngredientIds(recipe).some((id) => usedIngredients.has(id))) weight *= 0.15
   return weight
