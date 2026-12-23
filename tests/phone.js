@@ -30,6 +30,10 @@ class Phone {
     this.stack = []
     this.pending = 0
     this.timers = new Set()
+    // Answer to WeChat's consent sheet; WeChat refuses to open it outside of a tap.
+    this.consent = 'accept'
+    this.consentAsked = 0
+    this.tapping = false
     this.wx = this.createWx(options.wx)
     this.console = { ...console, warn() {}, error() {} }
   }
@@ -48,6 +52,11 @@ class Phone {
       stopPullDownRefresh() {},
       getMenuButtonBoundingClientRect: () => ({ bottom: 80 }),
       login: ({ success }) => success({ code: 'test' }),
+      requestSubscribeMessage: ({ tmplIds, success, fail }) => {
+        if (!phone.tapping) return fail({ errCode: 20003, errMsg: 'requestSubscribeMessage:fail can only be invoked by user TAP gesture.' })
+        phone.consentAsked += 1
+        return success({ [tmplIds[0]]: phone.consent })
+      },
       switchTab: ({ url }) => { phone.route = url },
       navigateTo: ({ url }) => { phone.route = url },
       navigateBack: () => { phone.route = 'back' },
@@ -118,7 +127,14 @@ class Phone {
   }
 
   // Simulates tapping an element whose dataset is the given object.
-  tap(page, method, dataset = {}) { return page[method]({ currentTarget: { dataset }, detail: {} }) }
+  tap(page, method, dataset = {}, detail = {}) {
+    this.tapping = true
+    try {
+      return page[method]({ currentTarget: { dataset }, detail })
+    } finally {
+      this.tapping = false
+    }
+  }
 
   // Waits until queued saves, requests and image lookups have all finished.
   async settle() {

@@ -43,6 +43,10 @@
       <image wx:else class="dish-chevron" src="/assets/icons/chevron-right.svg" mode="aspectFit" />
     </view>
     <view wx:if="{{!decided}}" class="add-dish" role="button" bindtap="goRecipes" hover-class="link-hover"><image src="/assets/icons/plus.svg" mode="aspectFit" /><text>自己加一道</text></view>
+    <view wx:elif="{{reminder.visible}}" class="reminder-row">
+      <text>{{reminder.active ? '明天 ' + reminder.time + ' 告诉你吃什么' : '明天吃什么，提前告诉你'}}</text>
+      <view wx:if="{{!reminder.active}}" class="reminder-action" role="button" bindtap="remindMe" hover-class="link-hover">提醒我</view>
+    </view>
   </view>
 
   <view wx:else class="surface menu-empty">

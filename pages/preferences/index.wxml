@@ -1,7 +1,7 @@
 <view class="preferences-page">
   <view class="preferences-nav" style="padding-top: {{headerPaddingTop}}px;"><view class="back-control" role="button" aria-label="返回" bindtap="goBack"><image src="/assets/icons/arrow-left.svg" mode="aspectFit" /></view><text>推荐偏好</text><view></view></view>
   <view class="preferences-content">
-    <view class="preferences-hero"><text class="hero-kicker">推荐偏好</text><text class="hero-title">留下更适合家里的菜</text><text class="hero-copy">忌口会排除，收藏与做菜记录会调整排序。</text></view>
+    <view class="preferences-hero"><text class="hero-kicker">推荐偏好</text><text class="hero-title">留下更适合家里的菜</text><text class="hero-copy">忌口的不会出现。平时换掉和定下的菜也会记着，越用越合口味。</text></view>
 
     <view class="section-card">
       <text class="section-title">不吃或需要避开的食材</text>

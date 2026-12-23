@@ -15,12 +15,15 @@ const users = db.collection('users')
 const admins = db.collection('admins')
 const recipeCollection = db.collection('recipes')
 const customRecipeCollection = db.collection('custom_recipes')
+const reminderSends = db.collection('reminder_sends')
 
 const MAX_DISHES = 12
 const MAX_CANDIDATES = 24
 const MAX_TOKENS = 10
 const MAX_VOTERS = 20
-const RECENT_DAYS = 14
+// Long enough to learn what a household likes; older habits fade out.
+const RECENT_DAYS = 60
+const UPCOMING_DAYS = 3
 const PAGE_SIZE = 100
 
 function safeText(value, fallback = '', maxLength = 80) {
@@ -139,6 +142,28 @@ async function publicTable(table, openId) {
   }
 }
 
+// Adds what only the household itself may see; relatives with a shared link never receive these fields.
+async function householdTable(table, openId) {
+  return { ...await publicTable(table, openId), rejected: table.rejected || [] }
+}
+
+// Returns the menu that was prepared for today when an earlier dinner was decided, newest first.
+async function preparedDishes(householdId, date) {
+  const earlier = await readList(tables.where({ householdId, date: command.gte(chinaDateKey(-UPCOMING_DAYS)) }).limit(UPCOMING_DAYS + 1))
+  const prepared = earlier.sort((left, right) => (left.date < right.date ? 1 : -1))
+    .map((table) => (table.upcoming || []).find((item) => item.date === date))
+    .find(Boolean)
+  return prepared ? prepared.dishes : []
+}
+
+function safeUpcoming(value, date) {
+  if (!Array.isArray(value)) return []
+  const allowed = Array.from({ length: UPCOMING_DAYS }, (_, index) => chinaDateKey(index + 1))
+  return value.filter((item) => item && item.date > date && allowed.includes(item.date))
+    .slice(0, UPCOMING_DAYS)
+    .map((item) => ({ date: item.date, dishes: safeIds(item.dishes, MAX_DISHES) }))
+}
+
 // Returns today's table for the caller's household, plus what was eaten recently for the planner.
 async function getTonight(openId) {
   const householdId = await householdIdFor(openId)
@@ -148,10 +173,11 @@ async function getTonight(openId) {
   return {
     householdId,
     date,
-    table: table ? await publicTable(table, openId) : null,
+    table: table ? await householdTable(table, openId) : null,
+    prepared: table ? [] : await preparedDishes(householdId, date),
     // A fresh token costs nothing until the menu is actually shared and saved with it.
     shareToken: table && table.tokens && table.tokens.length ? table.tokens[table.tokens.length - 1] : newToken(),
-    recent: history.filter((item) => item.date < date).map((item) => ({ date: item.date, dishes: item.dishes || [] })),
+    recent: history.filter((item) => item.date < date).map((item) => ({ date: item.date, dishes: item.dishes || [], rejected: item.rejected || [], decided: true })),
   }
 }
 
@@ -219,6 +245,9 @@ async function saveTonight(openId, payload = {}) {
       candidates: requestedCandidates.filter((id) => known.has(id)),
       servings: Math.min(8, Math.max(1, Math.round(Number(payload.servings) || 2))),
       status,
+      rejected: safeIds(payload.rejected, MAX_CANDIDATES),
+      // Reopening tonight's menu must not cancel the evenings that were already prepared.
+      upcoming: status === 'decided' ? safeUpcoming(payload.upcoming, date) : current && current.upcoming || [],
       tokens,
       shared: Boolean(token || (current && current.shared)),
       hostOpenId: token ? openId : current && current.hostOpenId || openId,
@@ -231,7 +260,7 @@ async function saveTonight(openId, payload = {}) {
     return { _id: tableId, ...data }
   }))
   if (status === 'decided') await writeDecidedActivity(saved, openId, recipes)
-  return publicTable(saved, openId)
+  return householdTable(saved, openId)
 }
 
 async function tableByToken(tokenInput) {
@@ -316,12 +345,20 @@ async function readAll(collection, condition) {
   return result
 }
 
-// Answers the two questions that decide whether this direction works: do households return, and do shares bring people.
+// Answers what decides whether this direction works: how many evenings a week a household uses it, whether it
+// comes back, whether reminders help with that, and whether shares bring people.
 async function stats(openId) {
   const admin = await readDocument(admins, openId)
   if (!admin || admin.enabled !== true) throw new Error('没有管理员权限')
-  const allTables = await readAll(tables, { date: command.gte(chinaDateKey(-55)) })
-  const allVotes = await readAll(votes, { date: command.gte(chinaDateKey(-55)) })
+  const since = command.gte(chinaDateKey(-55))
+  const [savedTables, allVotes, allReminders] = await Promise.all([
+    readAll(tables, { date: since }),
+    readAll(votes, { date: since }),
+    readAll(reminderSends, { type: 'dinner', date: since }),
+  ])
+  // A prepared menu that was only edited is saved too, but it is not yet a dinner.
+  const allTables = savedTables.filter((item) => item.shared || item.status === 'decided')
+  const decidedIds = new Set(allTables.filter((item) => item.status === 'decided').map((item) => item._id))
   const weeks = []
   for (let index = 0; index < 4; index += 1) {
     const from = chinaDateKey(-7 * index - 6)
@@ -332,12 +369,19 @@ async function stats(openId) {
     const previousFrom = chinaDateKey(-7 * index - 13)
     const previous = new Set(allTables.filter((item) => item.date >= previousFrom && item.date < from).map((item) => item.householdId))
     const sharedTables = weekTables.filter((item) => item.shared).length
+    const nights = weekTables.filter((item) => item.status === 'decided').reduce((counts, item) => counts.set(item.householdId, (counts.get(item.householdId) || 0) + 1), new Map())
+    const nightCounts = Array.from(nights.values())
+    const reminders = allReminders.filter((item) => item.date >= from && item.date <= to)
     weeks.push({
       from,
       to,
       activeHouseholds: active.size,
       previousWeekHouseholds: previous.size,
       returningHouseholds: Array.from(previous).filter((id) => active.has(id)).length,
+      nightsPerHousehold: active.size ? Math.round(nightCounts.reduce((sum, count) => sum + count, 0) / active.size * 10) / 10 : 0,
+      householdsWith3Nights: nightCounts.filter((count) => count >= 3).length,
+      remindersSent: reminders.length,
+      remindersFollowed: reminders.filter((item) => decidedIds.has(tableIdFor(item.householdId, item.date))).length,
       sharedTables,
       guestVoters: new Set(guests.map((item) => item.openId)).size,
       guestsPerShare: sharedTables ? Math.round(guests.length / sharedTables * 100) / 100 : 0,

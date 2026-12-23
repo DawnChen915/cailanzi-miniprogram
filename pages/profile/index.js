@@ -1,6 +1,7 @@
 const { store } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
 const { householdStore } = require('../../services/household-store')
+const { reminderStore } = require('../../services/reminder-store')
 const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
 const { showShareMenu, createShareAppMessage, createShareTimeline } = require('../../utils/share')
 
@@ -20,6 +21,8 @@ Page({
     householdTitle: '正在连接家庭厨房',
     householdDetail: '',
     hasPantry: false,
+    hasReminders: false,
+    reminderText: '',
   },
 
   onLoad() {
@@ -29,7 +32,7 @@ Page({
     this.unsubscribeAuth = authStore.subscribe(() => this.refresh())
     this.unsubscribeHousehold = householdStore.subscribe(() => this.refresh())
     store.init()
-    authStore.init().then(() => this.refresh())
+    authStore.init().then(() => reminderStore.refresh()).then(() => this.refresh())
     householdStore.init().then(() => this.refresh())
     this.refresh()
   },
@@ -57,6 +60,7 @@ Page({
     const auth = authStore.view()
     const family = householdStore.view()
     const user = auth.user || {}
+    const dinnerReminder = reminderStore.preference.dinner
     const nextData = {
       roleDescription: auth.roleDescription,
       user,
@@ -67,6 +71,8 @@ Page({
       householdTitle: family.householdTitle,
       householdDetail: family.householdDetail,
       hasPantry: view.hasPantry,
+      hasReminders: view.hasPantry || dinnerReminder.templateReady,
+      reminderText: !dinnerReminder.templateReady ? '库存里的食材快到期时提醒' : dinnerReminder.enabled ? `定好菜后，第二天 ${dinnerReminder.time} 提醒` : '菜单提醒已关闭',
     }
     if (!this.data.profileDirty) {
       nextData.draftNickname = user.nickname || ''

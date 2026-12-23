@@ -7,11 +7,14 @@ const EXISTING_COLLECTIONS = ['users', 'households', 'household_members', 'house
 
 const SERVER_DATE = Symbol('serverDate')
 
+class Increment { constructor(by) { this.by = by } }
+
 class Condition {
   constructor(type, value) { this.type = type; this.value = value }
   matches(actual) {
     if (this.type === 'in') return this.value.includes(actual)
     if (this.type === 'gte') return actual >= this.value
+    if (this.type === 'gt') return actual > this.value
     throw new Error(`unsupported condition ${this.type}`)
   }
 }
@@ -40,13 +43,15 @@ class FakeCloud {
     this.openId = ''
     this.sequence = 0
     this.functions = new Map()
+    this.messages = []
+    this.sendError = null
     const database = this.database()
     this.sdk = {
       DYNAMIC_CURRENT_ENV: 'test',
       init() {},
       database: () => database,
       getWXContext: () => ({ OPENID: this.openId }),
-      openapi: {},
+      openapi: { subscribeMessage: { send: async (message) => { if (this.sendError) throw this.sendError; this.messages.push(clone(message)) } } },
       deleteFile: async () => ({}),
       uploadFile: async ({ cloudPath, fileContent }) => {
         fileContent.destroy()
@@ -73,13 +78,14 @@ class FakeCloud {
         set: async ({ data }) => { this.documents(name).set(id, { ...clone(data), _id: id }); return { _id: id } },
         update: async ({ data }) => {
           const current = this.documents(name).get(id)
-          if (current) Object.assign(current, clone(data))
+          if (current) Object.entries(data).forEach(([key, value]) => { current[key] = value instanceof Increment ? (current[key] || 0) + value.by : clone(value) })
           return { stats: { updated: current ? 1 : 0 } }
         },
         remove: async () => ({ stats: { removed: this.documents(name).delete(id) ? 1 : 0 } }),
       }),
       add: async ({ data }) => {
-        const id = `auto-${this.sequence += 1}`
+        const id = data._id || `auto-${this.sequence += 1}`
+        if (this.documents(name).has(id)) throw new Error('collection.add:fail -502001 duplicate key error')
         this.documents(name).set(id, { ...clone(data), _id: id })
         return { _id: id }
       },
@@ -91,7 +97,8 @@ class FakeCloud {
       command: {
         in: (value) => new Condition('in', value),
         gte: (value) => new Condition('gte', value),
-        inc: (value) => value,
+        gt: (value) => new Condition('gt', value),
+        inc: (value) => new Increment(value),
       },
       serverDate: () => SERVER_DATE,
       collection,
@@ -133,6 +140,9 @@ class FakeCloud {
     }
     return this.functions.get(name)
   }
+
+  // Runs the reminder timer; timer invocations carry no user identity.
+  runReminders() { return this.call('', 'reminders', { TriggerName: 'dispatch-reminders-every-ten-minutes' }) }
 
   // Invokes a function as one WeChat user, exactly like wx.cloud.callFunction would.
   async call(openId, name, data) {

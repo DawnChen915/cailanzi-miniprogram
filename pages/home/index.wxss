@@ -40,6 +40,10 @@
 .dish-chevron { flex: 0 0 26rpx; margin: 0 6rpx 0 14rpx; opacity: 0.5; }
 .add-dish { min-height: 84rpx; display: flex; align-items: center; justify-content: center; gap: 10rpx; border: 2rpx dashed #c3d3c6; border-radius: 24rpx; color: #176b35; font-size: 25rpx; font-weight: 700; }
 
+/* Tomorrow's reminder */
+.reminder-row { min-height: 84rpx; display: flex; align-items: center; justify-content: center; gap: 20rpx; color: #5f6a63; font-size: 25rpx; }
+.reminder-action { min-height: 72rpx; display: flex; align-items: center; padding: 0 28rpx; border-radius: 36rpx; color: #176b35; background: #edf4ed; font-size: 24rpx; font-weight: 700; }
+
 .menu-empty { margin-top: 20rpx; padding: 70rpx 40rpx; text-align: center; }
 .menu-empty-title,
 .menu-empty-copy { display: block; text-align: center; }

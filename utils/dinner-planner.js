@@ -5,6 +5,11 @@ const PANTRY_BASICS = ['小葱', '大葱', '葱', '生姜', '姜', '大蒜', '�
 // Dishes eaten within this many days are only reused when the slot has nothing else left.
 const HARD_REPEAT_DAYS = 2
 const FULL_REPEAT_DAYS = 7
+// One swap is a hint, not a verdict: the effect grows with repetition and stays within these limits.
+const TASTE_STEP = 1.5
+const TASTE_MIN = 0.1
+const TASTE_MAX = 2.5
+const UPCOMING_DAYS = 3
 
 function classifyRecipe(recipe) {
   // Notes in brackets, as in “排骨汤（少盐）”, must not hide what kind of dish it is.
@@ -40,23 +45,60 @@ function dayNumber(dateKey) {
   return Number.isFinite(value) ? Math.round(value / 86400000) : NaN
 }
 
-// Maps recipe id to the number of days since the household last decided on it.
+function addDays(dateKey, days) {
+  return new Date((dayNumber(dateKey) + days) * 86400000).toISOString().slice(0, 10)
+}
+
+// Maps recipe id to the number of days since it was last on the menu. A dish that was swapped away counts too,
+// because offering it again the next evening is as annoying as repeating a meal.
 function daysSinceEaten(recent, today) {
   const current = dayNumber(today)
   return (Array.isArray(recent) ? recent : []).reduce((result, record) => {
     const days = current - dayNumber(record && record.date)
     if (!Number.isFinite(days) || days <= 0) return result
-    ;(record.dishes || []).forEach((id) => {
+    ;(record.dishes || []).concat(record.rejected || []).forEach((id) => {
       if (result[id] === undefined || days < result[id]) result[id] = days
     })
     return result
   }, {})
 }
 
+// Learns from what the household does anyway: dishes swapped away count against, decided dishes count for.
+// Main ingredients are learned as well, since with a large catalog a single dish comes up too rarely to learn from.
+function learnTaste(recent, recipes) {
+  const byId = new Map((recipes || []).map((recipe) => [recipe.id, recipe]))
+  const dishes = {}
+  const ingredients = {}
+  const add = (id, kind) => {
+    const recipe = byId.get(id)
+    if (!recipe) return
+    dishes[id] = (dishes[id] || 0) + (kind === 'kept' ? 1 : -1)
+    mainIngredientIds(recipe).forEach((ingredientId) => {
+      ingredients[ingredientId] = ingredients[ingredientId] || { kept: 0, rejected: 0 }
+      ingredients[ingredientId][kind] += 1
+    })
+  }
+  ;(Array.isArray(recent) ? recent : []).forEach((record) => {
+    ;(record.rejected || []).forEach((id) => add(id, 'rejected'))
+    if (record.decided) (record.dishes || []).forEach((id) => add(id, 'kept'))
+  })
+  return { dishes, ingredients }
+}
+
+function tasteWeight(recipe, taste) {
+  const dish = Math.min(TASTE_MAX, Math.max(TASTE_MIN, TASTE_STEP ** (taste.dishes[recipe.id] || 0)))
+  // Ingredients can only lower the odds; raising them would slowly narrow every menu to the same few things.
+  const ingredient = mainIngredientIds(recipe).reduce((lowest, id) => {
+    const { kept = 0, rejected = 0 } = taste.ingredients[id] || {}
+    return Math.min(lowest, ((kept + 2) / (kept + rejected + 2)) ** 2)
+  }, 1)
+  return dish * Math.max(TASTE_MIN, ingredient)
+}
+
 function recipeWeight(recipe, context) {
   const meta = context.metaOf(recipe)
   const days = context.eaten[recipe.id]
-  let weight = 1
+  let weight = tasteWeight(recipe, context.taste)
   if (meta.favorite) weight *= 2
   if (meta.liked) weight *= 1.6
   if (meta.disliked) weight *= 0.15
@@ -83,6 +125,7 @@ function createContext(options) {
   return {
     metaOf: options.metaOf || (() => ({})),
     eaten: daysSinceEaten(options.recent, options.today),
+    taste: learnTaste(options.recent, options.recipes),
     maxTime: Number(options.maxTime || 45),
     random: options.random || Math.random,
     menu: [],
@@ -125,6 +168,17 @@ function planMenu(options) {
     context.menu.push(picked)
   })
   return menu.filter(Boolean).map((recipe) => recipe.id)
+}
+
+// Plans the next few evenings in one go, each avoiding the ones before it, so a reminder can name real dishes.
+function planUpcoming(options) {
+  const recent = (options.recent || []).slice()
+  return Array.from({ length: UPCOMING_DAYS }, (_, index) => {
+    const date = addDays(options.today, index + 1)
+    const dishes = planMenu({ ...options, today: date, recent })
+    recent.push({ date, dishes })
+    return { date, dishes }
+  })
 }
 
 // Replaces one dish with another of the same kind; `seen` prevents cycling back until the slot is exhausted.
@@ -228,6 +282,7 @@ module.exports = {
   isPantryBasic,
   mainIngredientIds,
   planMenu,
+  planUpcoming,
   swapDish,
   buildCandidates,
   menuFromVotes,

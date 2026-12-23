@@ -67,7 +67,7 @@ wx.cloud.callFunction({ name: 'admin', data: { action: 'addMissingRecipes' } }).
 - `pages/profile/`：云同步状态、本地缓存说明、备案号、版本号和数据清空入口
 - `pages/pantry/`：可选的食材库存，从“我的”进入，不影响配菜
 - `pages/family/`：家庭厨房成员、邀请加入、退出和近期协作记录
-- `pages/reminders/`：每位成员独立设置临期提醒时间和订阅消息授权
+- `pages/reminders/`：每位成员独立设置菜单提醒和临期提醒的时间、开关和订阅消息授权
 - `pages/preferences/`：忌口、常用做饭时长、收藏和减少推荐管理
 - `services/auth-store.js`：微信身份登录、登录态缓存、头像上传和客户端权限守卫
 - `custom-tab-bar/`：四个主页面（今晚、菜谱、清单、我的）的底部导航和待买数量角标
@@ -92,7 +92,7 @@ wx.cloud.callFunction({ name: 'admin', data: { action: 'addMissingRecipes' } }).
 
 ## 食材库存（可选）
 
-库存不再是主流程，配菜和清单都不依赖它。以前记录的数据原样保留，从“我的 → 食材库存”进入；有库存记录时，“我的”会显示临期提醒，清单页也会多一个“买好了，并记入库存”。
+库存不再是主流程，配菜和清单都不依赖它。以前记录的数据原样保留，从“我的 → 食材库存”进入；有库存记录时，“我的 → 提醒”里会多出临期提醒，清单页也会多一个“买好了，并记入库存”。
 
 ## 数据库集合
 
@@ -112,9 +112,9 @@ wx.cloud.callFunction({ name: 'admin', data: { action: 'addMissingRecipes' } }).
 - `operation_logs`：库存同步和成员管理的内部审计记录，不直接展示给家庭成员
 - `meal_wishes`：每位成员当天想吃的菜；同一成员、日期和菜谱只有一条当前记录
 - `family_activities`：想吃、定菜和家庭成员变更等用户可读动态
-- `notification_preferences`：每位成员的提醒时间、提前天数和可用订阅次数
+- `notification_preferences`：每位成员的菜单提醒和临期提醒设置，以及各自可用的订阅次数
 - `reminder_sends`：按成员、家庭和日期去重的提醒发送记录
-- `app_settings`：云端功能配置；临期提醒使用 `reminder_template` 文档
+- `app_settings`：云端功能配置；菜单提醒使用 `dinner_reminder_template` 文档，临期提醒使用 `reminder_template` 文档
 - `recipe_preferences`：每位成员自己的收藏、反馈、忌口和做饭时长偏好
 - `cooking_history`：旧版的做菜记录，新版不再写入，避开重复改用 `dinner_tables`
 - `orders`：后续商业化版本的用户订单
@@ -128,7 +128,7 @@ wx.cloud.callFunction({ name: 'admin', data: { action: 'addMissingRecipes' } }).
 - `dinner`：今晚菜单的读取与保存、免加入的点菜链接、家人选择，以及仅管理员可用的使用统计
 - `kitchen`：初始化、菜谱读取、清单与库存同步、小票识别，并校验账号状态
 - `household`：创建个人家庭、生成邀请、加入/退出家庭、管理成员和维护当日想吃状态
-- `reminders`：保存个人提醒设置、登记订阅授权，并由定时触发器聚合发送临期提醒
+- `reminders`：保存个人提醒设置、登记订阅授权，并由定时触发器发送菜单提醒和临期提醒
 - `recommendations`：保存个人菜谱偏好，并保留旧版做菜记录接口
 - `orders`：后续商业化版本预留，当前小程序未调用
 - `admin`：管理员订单和菜谱操作，包括补齐新菜谱，以 `admins` 集合为最终授权依据
@@ -138,6 +138,48 @@ wx.cloud.callFunction({ name: 'admin', data: { action: 'addMissingRecipes' } }).
 安全更新后，小票和菜谱图片必须先调用 `kitchen/createUploadPath` 获取绑定当前微信用户的上传路径，云函数会在保存或删除前复核路径、文件大小和图片格式。部署本版本时需同步更新小程序端和 `kitchen` 云函数；重新部署 `household` 后请重新生成家庭邀请，新的邀请会使该家庭此前的邀请链接失效。
 
 建议在云数据库为以下查询创建复合索引：`household_members(householdId, status)`、`custom_recipes(householdId, updatedAt desc)`、`operation_logs(householdId, createdAt desc)`、`cooking_history(householdId, createdAt desc)`、`family_activities(householdId, createdAt desc)`、`meal_wishes(householdId, targetDate, recipeId)`、`dinner_tables(householdId, status, date)`、`dinner_tables(tokens)`、`dinner_votes(tableId)`。所有新增集合继续保持“仅管理端可读写”，小程序端不直接访问。
+
+## 菜单提醒
+
+用户点“就吃这些”时，手机会顺便把后面三天的菜配好存到云端，并请用户允许一次提醒。第二天到点（默认 16:00）把菜名发给他，点开看到的就是同一桌。
+
+- 微信一次性订阅：允许一次只能发一条。每天最多问一次，存够三次就不再问，拒绝后一周内不再问。
+- 当天的菜已经定好就不发，次数留着。没再打开的人最多连收三天，之后不再打扰。
+- 用户可以在“我的 → 提醒”里改时间或关掉。
+- 定时器每 10 分钟扫描一次。发送失败会重试，超过设定时间两小时就放弃当天的提醒。
+
+**模板没配置好之前，这个功能不会出现，也不影响其他功能。** 开通步骤：
+
+1. 在微信公众平台的“订阅消息”里选一个**一次性订阅**模板。至少要有一个能放菜名的“事物”字段（`thing`，最多 20 个字）。
+2. 在云开发控制台的 `app_settings` 集合新增文档，文档 ID 为 `dinner_reminder_template`。`fields` 要写全模板里的每个字段，少一个微信就会拒绝发送：
+
+```json
+{
+  "templateId": "你的模板 ID",
+  "fields": {
+    "thing1": "{menu}",
+    "time2": "{date} 18:00",
+    "thing3": "点开看做法和买菜清单"
+  }
+}
+```
+
+`{menu}` 会换成菜名，`{date}` 会换成当天日期，其他文字原样发送。字段名（如 `thing1`）以模板详情里的为准。
+
+3. 重新部署 `dinner` 和 `reminders`，并把 `reminders` 的超时时间调到 20 秒以上。首次启用还要右键 `reminders` 上传触发器。
+
+用体验版测试时，可在文档里加上 `"miniprogramState": "trial"`，正式发布后去掉。
+
+## 自动学口味
+
+不需要用户做任何设置，按家庭学习最近 60 天的记录：
+
+- 点“换一道”换掉的菜，一周内很少再出现；反复换掉的会越来越少。
+- 多次换掉含同一种主料的菜，含这种主料的菜都会减少。
+- 点“就吃这些”定下的菜，以后会多出现一些，但不会天天重复。
+- 换一次只算一点提示，不会让菜消失。“换一桌”和“今晚不做”不算不喜欢。
+
+规则在 `utils/dinner-planner.js` 的 `learnTaste` 和 `tasteWeight`。
 
 ## 临期提醒模板配置
 
@@ -156,7 +198,7 @@ wx.cloud.callFunction({ name: 'admin', data: { action: 'addMissingRecipes' } }).
 
 发送时，“商品数量”填写本次聚合后的临期食材种数，“到期日期”填写其中最近的到期日，“物品名称”最多展示前三种食材。若不同云环境需要切换模板或把 `miniprogramState` 改为 `developer` / `trial`，可在 `app_settings` 集合新增文档 ID `reminder_template`，只填写需要覆盖的字段。
 
-`oneTime: true` 表示按微信一次性订阅处理，每成功发送一次会消耗一次可用提醒；若账号获得长期订阅模板，可设为 `false`。用户必须在“我的 → 临期提醒”页主动点击授权，服务端不能代替用户申请订阅。定时器每 10 分钟扫描一次，因此消息可能比用户设置的分钟晚 0～9 分钟；同一成员、同一家庭、同一天最多发送一条，没有临期食材则不发送。
+`oneTime: true` 表示按微信一次性订阅处理，每成功发送一次会消耗一次可用提醒；若账号获得长期订阅模板，可设为 `false`。用户必须在“我的 → 提醒”页主动点击授权，服务端不能代替用户申请订阅。定时器每 10 分钟扫描一次，因此消息可能比用户设置的分钟晚 0～9 分钟；同一成员、同一家庭、同一天最多发送一条，没有临期食材则不发送。
 
 ## 家庭与个性化验收
 
@@ -168,6 +210,7 @@ wx.cloud.callFunction({ name: 'admin', data: { action: 'addMissingRecipes' } }).
 6. 账号 A 点“按大家选的来”，再点“就吃这些”，确认清单页出现食材、调料折叠在“家里应该有”；账号 C 重新打开链接看到已定的菜。
 7. 账号 A 在菜谱里点“想吃”，账号 B 重新进入今晚菜单后应能看到。
 8. 第二天打开，确认换了新的一桌，昨天的链接提示已经吃过。
+9. 配置好菜单提醒模板后，点“就吃这些”并允许提醒，确认第二天到点收到消息，点开后的菜和消息里一致。
 
 ## 看有没有人真的在用
 
@@ -177,7 +220,7 @@ wx.cloud.callFunction({ name: 'admin', data: { action: 'addMissingRecipes' } }).
 wx.cloud.callFunction({ name: 'dinner', data: { action: 'stats' } }).then((res) => console.log(res.result.data))
 ```
 
-返回最近四周的数据：`activeHouseholds` 是当周分享或定过菜的家庭数，`returningHouseholds` 是上一周也用过的家庭数，`guestsPerShare` 是平均每次分享带来几个外部家人点菜，`guestsWhoMadeOwnTable` 是点过菜的人里后来自己开桌的人数。只打开看看、没有分享也没有定菜的家庭不会计入。
+返回最近四周的数据：`activeHouseholds` 是当周分享或定过菜的家庭数，`nightsPerHousehold` 是这些家庭平均每周定了几晚的菜，`householdsWith3Nights` 是一周定菜三晚以上的家庭数，`returningHouseholds` 是上一周也用过的家庭数，`remindersSent` 和 `remindersFollowed` 是发出的菜单提醒数和收到后当天定了菜的次数，`guestsPerShare` 是平均每次分享带来几个外部家人点菜，`guestsWhoMadeOwnTable` 是点过菜的人里后来自己开桌的人数。只打开看看、没有分享也没有定菜的家庭不会计入。
 
 ## 自动测试
 

@@ -2,6 +2,7 @@ const { store } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
 const { householdStore } = require('../../services/household-store')
 const { dinnerStore } = require('../../services/dinner-store')
+const { reminderStore } = require('../../services/reminder-store')
 const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
 const { showShareMenu, createShareAppMessage, createShareTimeline } = require('../../utils/share')
 const { withCover, coverFileIds } = require('../../utils/recipe-view')
@@ -27,13 +28,14 @@ Page({
     recipesReady: false,
     loadFailed: false,
     buyCount: 0,
+    reminder: { visible: false, active: false, time: '' },
     detail: null,
   },
 
   onLoad(options = {}) {
     showShareMenu()
     this.setData({ headerPaddingTop: getHeaderPaddingTop() })
-    this.unsubscribes = [store, householdStore, dinnerStore].map((source) => source.subscribe(() => this.refresh()))
+    this.unsubscribes = [store, householdStore, dinnerStore, reminderStore].map((source) => source.subscribe(() => this.refresh()))
     // Reminders sent before the pantry left the tab bar still open this page.
     if (options.from === 'expiry-reminder') wx.navigateTo({ url: '/pages/pantry/index' })
   },
@@ -41,6 +43,7 @@ Page({
   onShow() {
     dinnerStore.init()
     householdStore.refresh()
+    authStore.init().then(() => reminderStore.refresh())
     this.refresh()
   },
 
@@ -72,6 +75,7 @@ Page({
       todayText: todayText(),
       loadFailed: !view.recipesReady && store.sync.state === 'offline',
       buyCount: store.metrics().shopping,
+      reminder: reminderStore.dinnerView(),
     }
     if (this.data.detail) data.detail = this.detailView(this.data.detail.id)
     this.setData(data)
@@ -118,7 +122,15 @@ Page({
   reopen() { return this.edit(() => dinnerStore.reopen()) },
 
   async decide() {
-    if (await this.edit(() => dinnerStore.decide())) wx.showToast({ title: '买菜清单已备好', icon: 'success' })
+    // WeChat only shows its consent sheet during the tap itself, so this has to come before anything is awaited.
+    const canDecide = this.data.dishes.length > 0 && authStore.hasPermission('kitchen:write')
+    const consent = canDecide ? reminderStore.askForDinner() : Promise.resolve(false)
+    if (!await this.edit(() => dinnerStore.decide())) return
+    await consent
+    wx.showToast({ title: '买菜清单已备好', icon: 'success' })
+  },
+  async remindMe() {
+    if (!await reminderStore.askForDinner({ requested: true })) wx.showToast({ title: '没有开启提醒', icon: 'none' })
   },
 
   detailView(id) {

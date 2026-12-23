@@ -145,26 +145,44 @@ test('定菜后写入一条家庭动态，重新定不会重复', async () => {
   assert.deepEqual(rows[0].recipeNames, ['啤酒鸭'])
 })
 
-test('最近吃过的只返回定下来的菜单，不含今天', async () => {
-  const table = (offset, status) => ({ _id: `home_${dateKey(offset)}`, householdId: 'home', date: dateKey(offset), dishes: [`dish${offset}`], status })
-  const cloud = createCloud({ dinner_tables: [table(0, 'decided'), table(-1, 'decided'), table(-2, 'open'), table(-20, 'decided')], dinner_votes: [] })
+test('以前的菜单只返回最近两个月定下来的，不含今天', async () => {
+  const table = (offset, status) => ({ _id: `home_${dateKey(offset)}`, householdId: 'home', date: dateKey(offset), dishes: [`dish${offset}`], rejected: ['swapped'], status })
+  const cloud = createCloud({ dinner_tables: [table(0, 'decided'), table(-1, 'decided'), table(-2, 'open'), table(-70, 'decided')], dinner_votes: [] })
   const { recent } = await ok(cloud.call('host', 'dinner', { action: 'getTonight' }))
-  assert.deepEqual(recent, [{ date: dateKey(-1), dishes: ['dish-1'] }])
+  assert.deepEqual(recent, [{ date: dateKey(-1), dishes: ['dish-1'], rejected: ['swapped'], decided: true }])
 })
 
-test('统计：回头家庭、每次分享带来的人、客人自己开桌', async () => {
+test('换掉过什么、后几天配了什么，只有自己家能看到', async () => {
+  const cloud = createCloud()
+  const { token, table } = await share(cloud, { status: 'decided', rejected: ['cola-chicken-wings'], upcoming: [{ date: dateKey(1), dishes: MENU }, { date: dateKey(9), dishes: MENU }, { date: dateKey(), dishes: MENU }] })
+  assert.deepEqual(table.rejected, ['cola-chicken-wings'])
+  assert.deepEqual(cloud.rows('dinner_tables')[0].upcoming, [{ date: dateKey(1), dishes: MENU }])
+  const seen = await ok(cloud.call('mom', 'dinner', { action: 'openTable', token }))
+  assert.ok(!('rejected' in seen) && !('upcoming' in seen) && !('prepared' in seen))
+})
+
+test('统计：回头家庭、每周几晚、提醒后有没有回来、每次分享带来的人、客人自己开桌', async () => {
   const table = (householdId, offset, shared, hostOpenId) => ({ _id: `${householdId}_${dateKey(offset)}`, householdId, date: dateKey(offset), dishes: MENU, status: 'decided', shared, hostOpenId })
   const vote = (id, openId, offset, isMember) => ({ _id: id, openId, date: dateKey(offset), tableId: `home_${dateKey(offset)}`, isMember, recipeIds: MENU })
   const cloud = createCloud({
     dinner_tables: [table('home', -8, true, 'host'), table('home', -1, true, 'host'), table('b', -9, false, 'b'), table('mom-home', 0, false, 'mom')],
     dinner_votes: [vote('1', 'mom', -1, false), vote('2', 'dad', -1, false), vote('3', 'partner', -1, true)],
   })
+  cloud.collections.get('dinner_tables').set('edited', { ...table('c', 0, false, 'c'), _id: 'edited', status: 'open' })
+  cloud.collections.get('dinner_tables').set('home2', { ...table('home', -2, false, 'host') })
+  cloud.collections.get('dinner_tables').set('home3', { ...table('home', -3, false, 'host') })
+  const reminder = (openId, householdId, offset) => ({ _id: `${openId}${offset}`, type: 'dinner', openId, householdId, date: dateKey(offset) })
+  cloud.collections.set('reminder_sends', new Map([reminder('host', 'home', -1), reminder('host', 'home', -4), { _id: 'expiry', householdId: 'home', date: dateKey(-1) }].map((item) => [item._id, item])))
   await fails(cloud.call('partner', 'dinner', { action: 'stats' }), /管理员/)
   const result = await ok(cloud.call('host', 'dinner', { action: 'stats' }))
   assert.equal(result.weeks[0].activeHouseholds, 2)
   assert.equal(result.weeks[0].previousWeekHouseholds, 2)
   assert.equal(result.weeks[0].returningHouseholds, 1)
   assert.equal(result.weeks[0].guestsPerShare, 2)
+  assert.equal(result.weeks[0].nightsPerHousehold, 2)
+  assert.equal(result.weeks[0].householdsWith3Nights, 1)
+  assert.equal(result.weeks[0].remindersSent, 2)
+  assert.equal(result.weeks[0].remindersFollowed, 1)
   assert.equal(result.totalGuests, 2)
   assert.equal(result.guestsWhoMadeOwnTable, 1)
 })

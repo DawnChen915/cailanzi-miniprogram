@@ -8,7 +8,8 @@ const { store } = require('./kitchen-store')
 
 const STORAGE_KEY = 'cailanzi_dinner_v1'
 const SAVE_DELAY_MS = 400
-const RECENT_DAYS = 14
+// Matches the cloud function: long enough to learn a household's taste.
+const RECENT_DAYS = 60
 const MAX_DISHES = 12
 const MAX_CANDIDATES = 24
 
@@ -29,6 +30,10 @@ function emptyState(overrides = {}) {
     shareToken: '',
     votes: { voterCount: 0, byDish: {} },
     recent: [],
+    // Dishes swapped away tonight; the planner learns from them.
+    rejected: [],
+    // Menus prepared for the next evenings, so a reminder and the page it opens show the same dishes.
+    upcoming: [],
     // Generated shopping rows already bought today, so later menu edits do not ask for them again.
     bought: [],
     // `synced` means a cloud table exists; `dirty` means it is missing the latest local edit.
@@ -84,10 +89,26 @@ class DinnerStore {
   // Starts a clean menu every day; yesterday's dishes are remembered so they are not suggested again.
   rollover() {
     if (this.state.date === chinaDateKey()) return
-    const { date, dishes, recent, servings, householdId } = this.state
-    const history = dishes.length ? recent.concat({ date, dishes }) : recent
-    this.state = emptyState({ householdId, servings, recent: history.slice(-RECENT_DAYS) })
+    const { recent, servings, householdId, upcoming } = this.state
+    this.state = emptyState({ householdId, servings, upcoming, recent: recent.concat(this.todayRecord() || []).slice(-RECENT_DAYS) })
     this.persist()
+  }
+
+  // What tonight will look like in the history; shown dishes count as recent, only decided ones as liked.
+  todayRecord() {
+    const { date, dishes, rejected, status } = this.state
+    return dishes.length ? { date, dishes, rejected, decided: status === 'decided' } : null
+  }
+
+  preparedDishes() {
+    const prepared = this.state.upcoming.find((item) => item.date === this.state.date)
+    return prepared ? prepared.dishes : []
+  }
+
+  isUsable(id) {
+    const recipe = store.findRecipe(id)
+    const meta = recipe && preferenceStore.recipeMeta(recipe)
+    return Boolean(recipe && !meta.excluded && !meta.hidden)
   }
 
   // Reacts to recipes, preferences or the household changing underneath the current menu.
@@ -100,7 +121,7 @@ class DinnerStore {
     if (!store.recipes.length) return
     if (!this.state.planned) {
       const servings = store.state.servings
-      const dishes = planner.planMenu({ ...this.plannerOptions(), servings })
+      const dishes = planner.planMenu({ ...this.plannerOptions(), servings, keep: this.preparedDishes().filter((id) => this.isUsable(id)) })
       this.state = { ...this.state, planned: true, servings, dishes, seen: unique(this.state.seen.concat(dishes)) }
       this.persist()
       return
@@ -111,13 +132,8 @@ class DinnerStore {
 
   // Swaps out dishes that were deleted, hidden or excluded since the menu was planned.
   replaceUnusable() {
-    const usable = (id) => {
-      const recipe = store.findRecipe(id)
-      const meta = recipe && preferenceStore.recipeMeta(recipe)
-      return Boolean(recipe && !meta.excluded && !meta.hidden)
-    }
-    if (this.state.dishes.every(usable)) return
-    const dishes = this.state.dishes.filter((id) => !usable(id)).reduce((menu, id) => {
+    if (this.state.dishes.every((id) => this.isUsable(id))) return
+    const dishes = this.state.dishes.filter((id) => !this.isUsable(id)).reduce((menu, id) => {
       const result = planner.swapDish({ ...this.plannerOptions(), dishes: menu, seen: this.state.seen, id })
       return result ? menu.map((dishId) => (dishId === id ? result.id : dishId)) : menu.filter((dishId) => dishId !== id)
     }, this.state.dishes)
@@ -140,15 +156,20 @@ class DinnerStore {
     this.state = { ...this.state, ...changes, touched: true }
     if (changes.dishes) {
       this.state.seen = unique(this.state.seen.concat(changes.dishes))
+      // A dish that came back to the menu was not really rejected.
+      this.state.rejected = this.state.rejected.filter((id) => !changes.dishes.includes(id))
       if (this.state.shared) this.state.candidates = unique(changes.dishes.concat(this.state.candidates)).slice(0, MAX_CANDIDATES)
     }
+    const decided = this.state.status === 'decided'
+    if (decided) this.state.upcoming = planner.planUpcoming({ ...this.plannerOptions(), recent: this.state.recent.concat(this.todayRecord() || []) })
     this.revision += 1
-    if (this.state.shared || this.state.status === 'decided' || this.state.synced) {
+    // A prepared menu is what today's reminder will announce, so edits to it have to reach the cloud as well.
+    if (this.state.shared || decided || this.state.synced || this.preparedDishes().length) {
       this.state.dirty = true
       this.queueSave()
     }
     this.persist()
-    if (this.state.status === 'decided') this.writeShopping()
+    if (decided) this.writeShopping()
   }
 
   recipesOf(ids) { return ids.map((id) => store.findRecipe(id)).filter(Boolean) }
@@ -185,7 +206,10 @@ class DinnerStore {
         return recipe && planner.classifyRecipe(recipe) !== slot
       })
     }
-    this.update({ dishes: this.state.dishes.map((dishId) => (dishId === id ? result.id : dishId)) })
+    this.update({
+      dishes: this.state.dishes.map((dishId) => (dishId === id ? result.id : dishId)),
+      rejected: unique(this.state.rejected.concat(id)).slice(-MAX_CANDIDATES),
+    })
     return true
   }
 
@@ -292,10 +316,10 @@ class DinnerStore {
   async runSave() {
     while (this.state.dirty && this.state.dishes.length && this.state.date === chinaDateKey()) {
       const revision = this.revision
-      const { date, servings, dishes, candidates, status, shared, shareToken, householdId } = this.state
+      const { date, servings, dishes, candidates, status, shared, shareToken, householdId, rejected, upcoming } = this.state
       try {
         const table = await callCloud('dinner', 'saveTonight', {
-          payload: { date, servings, dishes, candidates, status, shared: shared && Boolean(shareToken), shareToken, householdId },
+          payload: { date, servings, dishes, candidates, status, shared: shared && Boolean(shareToken), shareToken, householdId, rejected, upcoming },
         })
         this.syncError = ''
         if (revision === this.revision) this.adoptTable(table)
@@ -318,6 +342,7 @@ class DinnerStore {
       dishes: table.dishes,
       seen: unique(this.state.seen.concat(table.dishes)),
       candidates: table.candidates,
+      rejected: table.rejected || this.state.rejected,
       status: table.status,
       shared: table.shared,
       votes: table.votes,
@@ -344,12 +369,17 @@ class DinnerStore {
       const recent = this.mergeRecent(data.recent)
       // A new phone, or a housemate's, plans before it learns what the household ate on previous days.
       const repeats = recent.some((record) => record.dishes.some((id) => this.state.dishes.includes(id)))
-      const outdated = !this.state.touched && repeats && JSON.stringify(recent) !== JSON.stringify(this.state.recent)
+      // Someone at home may have decided yesterday, and the reminder already names the menu prepared back then.
+      const prepared = data.prepared || []
+      const announced = prepared.length > 0 && prepared.join() !== this.preparedDishes().join()
+      const upcoming = announced ? [{ date: data.date, dishes: prepared }] : this.state.upcoming
+      const outdated = !this.state.touched && (announced || (repeats && JSON.stringify(recent) !== JSON.stringify(this.state.recent)))
       this.state = {
         ...this.state,
         householdId: data.householdId,
         shareToken: this.state.shareToken || data.shareToken,
         recent,
+        upcoming,
         planned: this.state.planned && !outdated,
       }
       if (data.table && !this.state.dirty && revision === this.revision) this.adoptTable(data.table)
