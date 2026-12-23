@@ -31,8 +31,6 @@
   background: #e8ede5;
 }
 
-.featured .recipe-media { height: 320rpx; }
-
 .recipe-photo {
   position: absolute;
   top: 0;
@@ -52,7 +50,6 @@
   background: linear-gradient(180deg, rgba(14, 28, 18, 0.04) 0%, transparent 58%, rgba(14, 28, 18, 0.24) 100%);
 }
 
-.chef-mark,
 .custom-mark {
   position: absolute;
   z-index: 2;
@@ -63,13 +60,11 @@
   border: 1rpx solid rgba(232, 216, 170, 0.65);
   border-radius: 4rpx;
   color: #fffaf0;
-  background: rgba(35, 55, 40, 0.72);
+  background: rgba(86, 64, 33, 0.72);
   font-size: 18rpx;
   line-height: 40rpx;
   letter-spacing: 3rpx;
 }
-
-.custom-mark { background: rgba(86, 64, 33, 0.72); }
 
 .copy {
   min-height: 150rpx;
@@ -79,17 +74,14 @@
 
 .dish-heading { display: flex; align-items: center; gap: 18rpx; }
 .name { min-width: 0; flex: 1; overflow: hidden; color: #17241b; font-size: 31rpx; line-height: 1.35; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
-.featured .name { font-size: 34rpx; }
 
-.readiness {
+.slot-label {
   flex: 0 0 auto;
   color: #8d6232;
   font-size: 19rpx;
   line-height: 1.4;
   white-space: nowrap;
 }
-
-.readiness.ready { color: #2f7650; }
 
 .calorie-row {
   display: flex;
@@ -105,8 +97,8 @@
 
 .calorie-row image { width: 22rpx; height: 22rpx; flex: 0 0 22rpx; }
 .meta-divider { color: #b79a61; }
-.missing { display: block; margin-top: 8rpx; overflow: hidden; color: #777f79; font-size: 19rpx; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
-.card.selected .missing { color: #466d54; }
+.main-text { display: block; margin-top: 8rpx; overflow: hidden; color: #777f79; font-size: 19rpx; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.card.selected .main-text { color: #466d54; }
 
 .wish-control,
 .select-control {

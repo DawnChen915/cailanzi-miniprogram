@@ -11,6 +11,7 @@
 .section-card { margin-top: 24rpx; padding: 26rpx; border: 1rpx solid #e1e9e2; border-radius: 24rpx; background: #fff; }
 .section-title { color: #263029; font-size: 27rpx; font-weight: 800; }
 .section-copy { margin-top: 8rpx; color: #808a83; font-size: 20rpx; line-height: 1.5; }
+.section-note { display: block; margin-top: 18rpx; color: #4f6c57; font-size: 23rpx; line-height: 1.5; text-align: left; }
 .chip-grid { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 22rpx; }
 .chip { min-height: 54rpx; display: flex; align-items: center; padding: 0 20rpx; border: 1rpx solid #dce5dd; border-radius: 28rpx; color: #68736b; background: #fafcf9; font-size: 22rpx; }
 .chip.selected { border-color: #82ae8e; color: #176b35; background: #e7f2e8; font-weight: 800; }

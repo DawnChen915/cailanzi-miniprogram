@@ -1,5 +1,6 @@
 const { store, categories, categoryOrder, units, dateAfter } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
+const { dinnerStore } = require('../../services/dinner-store')
 const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
 const { showShareMenu, createShareAppMessage, createShareTimeline } = require('../../utils/share')
 
@@ -34,6 +35,9 @@ Page({
   data: {
     headerPaddingTop: 96,
     groups: [],
+    basics: [],
+    basicsOpen: false,
+    hasPantry: false,
     metrics: {},
     shoppingModalOpen: false,
     editingShoppingId: '',
@@ -52,16 +56,17 @@ Page({
     showShareMenu()
     this.setData({ headerPaddingTop: getHeaderPaddingTop() })
     this.unsubscribe = store.subscribe(() => this.refresh())
-    store.init()
-    this.refresh()
   },
 
   onShow() {
-    store.init()
+    dinnerStore.init()
     this.refresh()
   },
 
-  onHide() { store.flushCloudSave() },
+  onHide() {
+    dinnerStore.flush()
+    store.flushCloudSave()
+  },
   onUnload() {
     if (this.unsubscribe) this.unsubscribe()
   },
@@ -69,14 +74,32 @@ Page({
   refresh() {
     const view = store.shoppingView()
     this.setData(view)
-    updateTabBar(this, 3, view.metrics.shopping)
+    updateTabBar(this, 2, view.metrics.shopping)
   },
 
   async regenerate() {
     if (!await authStore.requirePermission('kitchen:write')) return
     try {
-      const count = store.generateShopping()
-      wx.showToast({ title: count ? '采购清单已更新' : '库存充足，无需采购', icon: 'none' })
+      dinnerStore.rebuildShopping()
+      wx.showToast({ title: '已按今晚菜单更新', icon: 'none' })
+    } catch (error) {
+      wx.showToast({ title: error.message, icon: 'none' })
+    }
+  },
+
+  toggleBasics() { this.setData({ basicsOpen: !this.data.basicsOpen }) },
+
+  async needBasic(event) {
+    if (!await authStore.requirePermission('kitchen:write')) return
+    store.needBasic(event.currentTarget.dataset.id)
+    wx.showToast({ title: '已加到清单', icon: 'none' })
+  },
+
+  async finishShopping() {
+    if (!await authStore.requirePermission('kitchen:write')) return
+    try {
+      dinnerStore.finishShopping()
+      wx.showToast({ title: this.data.groups.length ? '买到的已划掉' : '都买齐啦', icon: 'success' })
     } catch (error) {
       wx.showToast({ title: error.message, icon: 'none' })
     }
@@ -171,7 +194,7 @@ Page({
 
   finishPurchase() {
     try {
-      const count = store.completePurchase({ expireDate: this.data.purchaseExpireDate })
+      const count = dinnerStore.finishShopping(() => store.completePurchase({ expireDate: this.data.purchaseExpireDate }))
       this.closePurchaseModal()
       wx.showToast({ title: `已入库 ${count} 项`, icon: 'success' })
     } catch (error) {
@@ -186,7 +209,7 @@ Page({
   },
   noop() {},
 
-  goRecipes() { wx.switchTab({ url: '/pages/recipes/index' }) },
+  goTonight() { wx.switchTab({ url: '/pages/home/index' }) },
 
   // Draws one shopping-list page and returns a high-resolution temporary JPG path.
   renderShoppingPoster(items, pageIndex, pageCount, totalCount, purchasedCount) {
@@ -311,13 +334,13 @@ Page({
   // Enables WeChat forwarding from the shopping page.
   onShareAppMessage() {
     return createShareAppMessage({
-      title: '菜篮子：缺什么直接生成采购清单',
+      title: '菜篮子：定好今晚的菜，清单自动列好',
       path: '/pages/shopping/index',
     })
   },
 
   // Enables sharing the shopping page to Moments.
   onShareTimeline() {
-    return createShareTimeline({ title: '菜篮子：缺什么直接生成采购清单' })
+    return createShareTimeline({ title: '菜篮子：定好今晚的菜，清单自动列好' })
   },
 })

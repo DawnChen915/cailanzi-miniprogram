@@ -1,0 +1,45 @@
+<view class="table-page">
+  <view class="table-hero" style="padding-top: {{headerPaddingTop}}px;">
+    <image class="table-hero-bg" src="/assets/backgrounds/recipes-header.jpg" mode="aspectFill" />
+    <view class="table-hero-content">
+      <text class="hero-host">{{table ? table.hostName + (table.isHost ? '（我）' : '') + ' · ' + table.servings + ' 人吃' : '菜篮子'}}</text>
+      <text class="title">{{errorText ? '这桌菜打不开' : mode === 'decided' ? '今晚就吃这些' : mode === 'expired' ? '这桌已经吃过啦' : '今晚想吃哪道？'}}</text>
+      <text class="subtitle">{{errorText ? '再试一次，或者让家人重新发' : mode === 'decided' ? '菜已经定好了，等着开饭吧' : mode === 'expired' ? '每天都会有新的一桌' : table && table.isHost ? '家人点开看到的就是这一页' : '点一下想吃的，可以选好几道'}}</text>
+    </view>
+  </view>
+
+  <view wx:if="{{loading}}" class="state-card"><text class="state-title">正在上菜…</text></view>
+  <view wx:elif="{{errorText}}" class="state-card">
+    <text class="state-title">{{errorText}}</text>
+    <view class="secondary-control" bindtap="load">再试一次</view>
+    <view class="primary-control" bindtap="goHome">看看我家今晚吃什么</view>
+  </view>
+
+  <view wx:else class="table-content">
+    <view wx:for="{{groups}}" wx:key="slot" wx:for-item="group" class="dish-group">
+      <text class="group-title">{{group.label}}</text>
+      <view class="dish-grid">
+        <view wx:for="{{group.dishes}}" wx:key="id" wx:for-item="dish" class="dish-card {{mode === 'vote' && dish.selected ? 'selected' : ''}}" data-id="{{dish.id}}" bindtap="toggleDish">
+          <image class="dish-photo" src="{{dish.imageSource || dish.coverPath}}" mode="aspectFill" />
+          <view wx:if="{{mode === 'vote'}}" class="dish-mark"><image src="/assets/icons/{{dish.selected ? 'check' : 'plus'}}.svg" mode="aspectFit" /></view>
+          <view class="dish-copy">
+            <text class="dish-name">{{dish.name}}</text>
+            <text class="dish-wanted">{{dish.wantedText}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{mode !== 'vote'}}" class="next-card">
+      <text class="next-title">我家今晚吃什么？</text>
+      <text class="next-copy">按人数配好荤菜、素菜和汤，打开就有。</text>
+      <view class="primary-control" bindtap="goHome">我家也来一桌</view>
+    </view>
+    <view wx:elif="{{!table.isHost}}" class="home-link" role="button" bindtap="goHome">我家今晚也来一桌 ›</view>
+  </view>
+
+  <view wx:if="{{mode === 'vote' && !loading && !errorText}}" class="submit-bar">
+    <input class="nickname" type="nickname" maxlength="20" value="{{nickname}}" placeholder="你是谁？" bindinput="inputNickname" bindblur="inputNickname" />
+    <view class="primary-control {{changed ? '' : 'idle'}}" bindtap="submit">{{submitting ? '正在发送' : changed ? (selectedCount ? '选好了（' + selectedCount + ' 道）' : '都不选了') : selectedCount ? '已告诉' + table.hostName : '点一道想吃的'}}</view>
+  </view>
+</view>

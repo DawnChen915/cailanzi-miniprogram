@@ -1,7 +1,7 @@
 const { store, categories, categoryOrder, units, locationOptions, dateAfter, quickPantryItems } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
 const { callCloud, getErrorMessage } = require('../../utils/cloud')
-const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
+const { getHeaderPaddingTop } = require('../../utils/layout')
 const { showShareMenu, createShareAppMessage, createShareTimeline } = require('../../utils/share')
 
 function emptyForm() {
@@ -188,9 +188,6 @@ Page({
   onShow() {
     store.init()
     this.refresh()
-    if (store.consumeAddRequest()) this.openAdd()
-    if (store.consumeReceiptScanRequest()) this.scanReceipt()
-    if (store.consumeQuickSetupRequest()) this.openQuickSetup()
   },
 
   onHide() { store.flushCloudSave() },
@@ -201,7 +198,12 @@ Page({
   refresh() {
     const view = store.pantryView(this.data.pantryFilter)
     this.setData(view)
-    updateTabBar(this, 1, view.metrics.shopping)
+  },
+
+  // Shared links and reminders open this page directly, so there may be nothing to go back to.
+  goBack() {
+    if (getCurrentPages().length > 1) wx.navigateBack()
+    else wx.switchTab({ url: '/pages/home/index' })
   },
 
   setReceiptCandidates(receiptCandidates) {
@@ -225,13 +227,11 @@ Page({
 
   async openAdd() {
     if (!await authStore.requirePermission('kitchen:write')) return
-    this.setTabBarHidden(true)
     this.setData({ modalOpen: true, modalTitle: '添加食材', editingPantryId: '', form: emptyForm(), formAdvancedOpen: false, formUnitWeightVisible: false, formUnitWeightHint: '', formCategoryLabel: '蔬菜', formLocationLabel: '冷藏' })
   },
 
   async openQuickSetup() {
     if (!await authStore.requirePermission('kitchen:write')) return
-    this.setTabBarHidden(true)
     this.setData({
       quickSetupOpen: true,
       quickItems: quickPantryItems.map((item) => ({ ...item, checked: false })),
@@ -241,7 +241,6 @@ Page({
 
   closeQuickSetup() {
     this.setData({ quickSetupOpen: false })
-    this.setTabBarHidden(false)
   },
 
   toggleQuickItem(event) {
@@ -277,7 +276,6 @@ Page({
       fileID = await uploadReceiptImage(compressedPath)
       const result = await callCloud('kitchen', 'scanReceipt', { fileID })
       const receiptCandidates = (result.candidates || []).map(labelCandidate)
-      this.setTabBarHidden(true)
       this.setData({
         receiptModalOpen: true,
         receiptRawLines: result.lines || [],
@@ -303,7 +301,6 @@ Page({
     if (this.data.savingReceipt && !options.force) return
     this.setData({ receiptModalOpen: false, receiptRawLines: [], receiptRawTitle: '识别到的文字', receiptRawOpen: false, receiptQuotaText: '' })
     this.setReceiptCandidates([])
-    this.setTabBarHidden(false)
   },
 
   // Keeps verbose OCR output out of the main editing flow until the user needs to inspect it.
@@ -433,7 +430,6 @@ Page({
     if (!await authStore.requirePermission('kitchen:write')) return
     const item = store.findPantry(event.currentTarget.dataset.id)
     if (!item) return wx.showToast({ title: '食材不存在', icon: 'none' })
-    this.setTabBarHidden(true)
     const formState = unitWeightFormState({ name: item.name, quantity: item.quantity, unit: item.unit, unitWeight: item.unitWeight || 0, category: item.category, location: item.location, expireDate: item.expireDate || '', threshold: item.threshold || 0 })
     this.setData({
       modalOpen: true,
@@ -448,12 +444,6 @@ Page({
 
   closeModal() {
     this.setData({ modalOpen: false, editingPantryId: '' })
-    this.setTabBarHidden(false)
-  },
-  setTabBarHidden(hidden) {
-    if (typeof this.getTabBar !== 'function') return
-    const tabBar = this.getTabBar()
-    if (tabBar) tabBar.setData({ hidden })
   },
   noop() {},
   inputForm(event) {
@@ -511,7 +501,7 @@ Page({
     if (!item) return
     wx.showModal({
       title: `删除${item.name}`,
-      content: '删除后会影响菜谱匹配结果，确定继续吗？',
+      content: '只会从库存记录里删除，确定继续吗？',
       confirmText: '删除',
       confirmColor: '#c94d3f',
       success: ({ confirm }) => {

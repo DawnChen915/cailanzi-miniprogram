@@ -1,7 +1,6 @@
 Component({
   properties: {
     recipe: { type: Object, value: null },
-    featured: { type: Boolean, value: false },
   },
   data: { imageSource: '' },
   observers: {

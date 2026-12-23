@@ -4,20 +4,18 @@
 .back-control image { width: 28rpx; height: 28rpx; filter: brightness(0) saturate(100%) invert(29%) sepia(57%) saturate(814%) hue-rotate(91deg) brightness(83%); }
 .reminder-content { padding: 20rpx 30rpx 80rpx; }
 .reminder-hero { padding: 28rpx; border-radius: 24rpx; background: linear-gradient(145deg,#e8f3e7,#fbfcfa); }
-.hero-kicker,.hero-title,.hero-copy { display: block; text-align: left; }
-.hero-kicker { color: #588165; font-size: 20rpx; font-weight: 800; letter-spacing: 3rpx; }
-.hero-title { margin-top: 10rpx; color: #233027; font-size: 34rpx; font-weight: 900; line-height: 1.35; }
+.hero-title,.hero-copy { display: block; text-align: left; }
+.hero-title { color: #233027; font-size: 34rpx; font-weight: 900; line-height: 1.35; }
 .hero-copy { margin-top: 14rpx; color: #6e7971; font-size: 22rpx; line-height: 1.6; }
 .setting-card { overflow: hidden; margin: 24rpx 0; border: 1rpx solid #e1e9e2; border-radius: 24rpx; background: #fff; }
 .setting-row { min-height: 108rpx; display: flex; align-items: center; justify-content: space-between; gap: 18rpx; padding: 20rpx 24rpx; border-bottom: 1rpx solid #ebefeb; }
 .setting-row:last-child { border-bottom: 0; }
+.setting-card picker + picker .setting-row,
+.setting-card .count-row { border-top: 1rpx solid #ebefeb; }
 .setting-title,.setting-copy { display: block; text-align: left; }
 .setting-title { color: #263029; font-size: 26rpx; font-weight: 800; }
 .setting-copy { margin-top: 7rpx; color: #808a83; font-size: 20rpx; }
 .setting-value { flex: 0 0 auto; color: #176b35; font-size: 23rpx; }
-.subscription-card { display: grid; grid-template-columns: 120rpx minmax(0,1fr); align-items: center; gap: 20rpx; margin-bottom: 22rpx; padding: 24rpx; border: 1rpx solid #dfe9e0; border-radius: 22rpx; background: #f8fbf7; }
-.subscription-count { text-align: center; }
-.subscription-count text { display: block; color: #77827a; font-size: 18rpx; }
-.subscription-count text:first-child { color: #176b35; font-size: 42rpx; font-weight: 900; }
-.save-control { margin-top: 14rpx; }
+.setting-action { min-height: 72rpx; display: flex; align-items: center; flex: 0 0 auto; padding: 0 28rpx; border-radius: 36rpx; color: #176b35; background: #edf4ed; font-size: 24rpx; font-weight: 700; }
+.setting-card + .reminder-hero { margin-top: 44rpx; }
 .config-tip { display: block; margin-top: 18rpx; color: #a06743; font-size: 20rpx; line-height: 1.5; text-align: center; }

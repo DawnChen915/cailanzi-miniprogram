@@ -1,10 +1,14 @@
 const { reminderStore } = require('../../services/reminder-store')
+const { store } = require('../../services/kitchen-store')
 const { getHeaderPaddingTop } = require('../../utils/layout')
 
 Page({
   data: {
     headerPaddingTop: 96,
     loading: true,
+    loadFailed: false,
+    hasPantry: false,
+    dinner: reminderStore.preference.dinner,
     saving: false,
     enabled: false,
     reminderTime: '19:00',
@@ -17,7 +21,7 @@ Page({
   },
 
   onLoad() {
-    this.setData({ headerPaddingTop: getHeaderPaddingTop() })
+    this.setData({ headerPaddingTop: getHeaderPaddingTop(), hasPantry: store.state.pantry.length > 0 })
     this.load()
   },
 
@@ -25,12 +29,33 @@ Page({
     try {
       this.setData({ ...(await reminderStore.load()), loading: false })
     } catch (error) {
-      this.setData({ loading: false })
+      this.setData({ loading: false, loadFailed: true })
       wx.showToast({ title: error.message || '提醒设置加载失败', icon: 'none' })
     }
   },
 
   goBack() { wx.navigateBack() },
+
+  // The menu reminder has only two settings, so each one is saved as soon as it changes.
+  async saveDinner(changes) {
+    const { dinner } = this.data
+    this.setData({ dinner: { ...dinner, ...changes } })
+    try {
+      const { dinner: saved } = await reminderStore.saveDinner(changes)
+      this.setData({ dinner: saved })
+    } catch (error) {
+      this.setData({ dinner })
+      wx.showToast({ title: error.message || '保存失败', icon: 'none' })
+    }
+  },
+  toggleDinner(event) { return this.saveDinner({ enabled: event.detail.value }) },
+  pickDinnerTime(event) { return this.saveDinner({ time: event.detail.value }) },
+  async requestDinner() {
+    const accepted = await reminderStore.askForDinner({ requested: true })
+    this.setData({ dinner: reminderStore.preference.dinner })
+    wx.showToast({ title: accepted ? '好，多提醒一次' : '没有开启提醒', icon: 'none' })
+  },
+
   toggleEnabled(event) { this.setData({ enabled: event.detail.value }) },
   pickTime(event) { this.setData({ reminderTime: event.detail.value }) },
   pickLead(event) { this.setData({ leadDays: Number(event.detail.value) }) },

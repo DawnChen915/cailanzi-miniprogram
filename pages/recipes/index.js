@@ -2,11 +2,12 @@ const { store, units } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
 const { preferenceStore } = require('../../services/preference-store')
 const { householdStore } = require('../../services/household-store')
+const { dinnerStore } = require('../../services/dinner-store')
 const { callCloud } = require('../../utils/cloud')
 const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
 const { showShareMenu, createShareAppMessage, createShareTimeline } = require('../../utils/share')
-const { recipeCoverPath } = require('../../utils/recipe-covers')
-const { cloudImageSource, resolveCloudImageUrls } = require('../../utils/cloud-image-urls')
+const { withCover, coverFileIds } = require('../../utils/recipe-view')
+const { resolveCloudImageUrls } = require('../../utils/cloud-image-urls')
 
 // Formats only the existing per-person calorie field so card metadata never falls back to cooking time.
 function recipeCalorieText(recipe) {
@@ -15,11 +16,8 @@ function recipeCalorieText(recipe) {
   return `${recipe.caloriesEstimated ? '约 ' : ''}${Math.round(calories)} 千卡/人`
 }
 
-function decorateRecipe(recipe, featured = false) {
-  if (!recipe) return null
-  const catalogImageSource = cloudImageSource(recipe.catalogImageFileId)
-  const imageSource = cloudImageSource(recipe.imageFileId) || catalogImageSource
-  return { ...recipe, imageSource, catalogImageSource, coverPath: recipeCoverPath(recipe), calorieText: recipeCalorieText(recipe), featured }
+function decorateRecipe(recipe) {
+  return recipe ? { ...withCover(recipe), calorieText: recipeCalorieText(recipe) } : null
 }
 
 function emptyCustomForm() {
@@ -107,12 +105,12 @@ async function prepareRecipeImage(filePath) {
 Page({
   data: {
     headerPaddingTop: 96,
-    servings: 2,
     recipes: [],
     recipeFilters: [],
     recipeFilter: 'all',
     recipeQuery: '',
     selectedCount: 0,
+    dinnerDecided: false,
     hiddenPreferenceCount: 0,
     modalOpen: false,
     activeRecipe: null,
@@ -130,74 +128,72 @@ Page({
     this.pageUnloaded = false
     showShareMenu()
     this.setData({ headerPaddingTop: getHeaderPaddingTop() })
-    this.unsubscribe = store.subscribe(() => this.refresh())
-    this.unsubscribePreferences = preferenceStore.subscribe(() => this.refresh())
-    this.unsubscribeHousehold = householdStore.subscribe(() => this.refresh())
-    store.init()
-    preferenceStore.init()
-    householdStore.init()
-    this.refresh()
+    this.unsubscribes = [store, preferenceStore, householdStore, dinnerStore].map((source) => source.subscribe(() => this.refresh()))
   },
 
   onShow() {
-    store.init()
-    preferenceStore.refresh()
+    dinnerStore.init()
     householdStore.refresh()
     this.refresh()
   },
 
-  onHide() { store.flushCloudSave() },
+  onHide() {
+    dinnerStore.flush()
+    store.flushCloudSave()
+  },
   onUnload() {
     this.pageUnloaded = true
     this.imageResolveRequestId = (this.imageResolveRequestId || 0) + 1
-    if (this.unsubscribe) this.unsubscribe()
-    if (this.unsubscribePreferences) this.unsubscribePreferences()
-    if (this.unsubscribeHousehold) this.unsubscribeHousehold()
+    ;(this.unsubscribes || []).forEach((unsubscribe) => unsubscribe())
   },
 
   refresh(skipImageResolution = false) {
-    if (typeof skipImageResolution !== 'boolean') skipImageResolution = false
-    const view = store.recipesView(this.data.recipeFilter, this.data.recipeQuery)
-    const recipes = view.recipes.map((recipe, index) => decorateRecipe(recipe, index === 0))
-    const data = { servings: view.servings, recipes, recipeFilters: view.recipeFilters, selectedCount: view.selectedCount, hiddenPreferenceCount: view.hiddenPreferenceCount }
+    const selectedIds = dinnerStore.state.dishes
+    const view = store.recipesView(this.data.recipeFilter, this.data.recipeQuery, selectedIds)
+    const data = {
+      recipes: view.recipes.map(decorateRecipe),
+      recipeFilters: view.recipeFilters,
+      hiddenPreferenceCount: view.hiddenPreferenceCount,
+      selectedCount: dinnerStore.recipesOf(selectedIds).length,
+      dinnerDecided: dinnerStore.state.status === 'decided',
+    }
     if (this.data.modalOpen && this.data.activeRecipe) {
-      data.activeRecipe = decorateRecipe(store.recipeDetail(this.data.activeRecipe.id))
+      data.activeRecipe = this.activeRecipeView(this.data.activeRecipe.id)
       data.activeImageSource = data.activeRecipe && data.activeRecipe.imageSource || ''
     }
     this.setData(data)
-    updateTabBar(this, 2, view.metrics.shopping)
+    updateTabBar(this, 1, view.metrics.shopping)
     if (!skipImageResolution) this.resolveRecipeImages(view.recipes)
   },
+
+  activeRecipeView(id) { return decorateRecipe(store.recipeDetail(id, dinnerStore.state.dishes.includes(id))) },
 
   // Exchanges permanent cloud file IDs for temporary HTTPS URLs without ever storing expiring URLs in recipe data.
   async resolveRecipeImages(recipes) {
     const requestId = (this.imageResolveRequestId || 0) + 1
     this.imageResolveRequestId = requestId
-    const fileIds = recipes.reduce((result, recipe) => result.concat(recipe.imageFileId || [], recipe.catalogImageFileId || []), [])
-    await resolveCloudImageUrls(fileIds)
+    await resolveCloudImageUrls(coverFileIds(recipes))
     if (!this.pageUnloaded && requestId === this.imageResolveRequestId) this.refresh(true)
-  },
-
-  async adjustServings(event) {
-    if (!await authStore.requirePermission('kitchen:write')) return
-    store.adjustServings(event.currentTarget.dataset.delta)
   },
 
   async toggleRecipe(event) {
     if (!await authStore.requirePermission('kitchen:write')) return
     const id = event.detail && event.detail.id ? event.detail.id : event.currentTarget.dataset.id
-    store.toggleRecipe(id)
+    try {
+      wx.showToast({ title: dinnerStore.toggleDish(id) ? '已加入今晚' : '已移出今晚', icon: 'none' })
+    } catch (error) {
+      wx.showToast({ title: error.message, icon: 'none' })
+    }
   },
 
   async toggleWish(event) {
     if (this.data.wishUpdating) return
     const id = event.detail && event.detail.id ? event.detail.id : event.currentTarget.dataset.id
-    const recipe = store.recipeDetail(id)
-    if (!recipe) return
+    const { wantedByMe } = householdStore.wishMeta(id)
     this.setData({ wishUpdating: true })
     try {
-      await householdStore.toggleWish(id, !recipe.wantedByMe)
-      wx.showToast({ title: recipe.wantedByMe ? '已取消想吃' : '家人会看到你想吃', icon: 'none' })
+      await householdStore.toggleWish(id, !wantedByMe)
+      wx.showToast({ title: wantedByMe ? '已取消想吃' : '家人会看到你想吃', icon: 'none' })
     } catch (error) {
       wx.showToast({ title: error.message || '操作失败', icon: 'none' })
     } finally {
@@ -216,7 +212,7 @@ Page({
   goPreferences() { wx.navigateTo({ url: '/pages/preferences/index' }) },
 
   openRecipe(event) {
-    const activeRecipe = decorateRecipe(store.recipeDetail(event.detail.id))
+    const activeRecipe = this.activeRecipeView(event.detail.id)
     if (!activeRecipe) return wx.showToast({ title: '菜谱不存在', icon: 'none' })
     this.setTabBarHidden(true)
     this.setData({ modalOpen: true, activeRecipe, activeImageSource: activeRecipe.imageSource || '' })
@@ -449,69 +445,18 @@ Page({
     }
   },
 
-  async generateShopping() {
-    if (!await authStore.requirePermission('kitchen:write')) return
-    try {
-      const count = store.generateShopping()
-      wx.showToast({ title: count ? '已生成采购清单' : '库存充足，无需采购', icon: 'none' })
-      wx.switchTab({ url: '/pages/shopping/index' })
-    } catch (error) {
-      wx.showToast({ title: error.message, icon: 'none' })
-    }
-  },
-
-  async cookSelected() {
-    if (!await authStore.requirePermission('kitchen:write')) return
-    const plan = store.cookPlan()
-    if (!plan.selected.length) return wx.showToast({ title: '请先选择菜谱', icon: 'none' })
-    if (plan.incomplete.length) {
-      wx.showModal({
-        title: '食材还没有备齐',
-        content: `${plan.incomplete.map((recipe) => recipe.name).join('、')}仍缺食材，过期库存不会计入可用数量。`,
-        confirmText: '生成清单',
-        cancelText: '返回检查',
-        success: ({ confirm }) => { if (confirm) this.generateShopping() },
-      })
-      return
-    }
-    wx.showModal({
-      title: '确认完成做菜',
-      content: `${plan.selected.map((recipe) => recipe.name).join('、')}将按 ${plan.servings} 人份扣减库存。`,
-      confirmText: '确认扣减',
-      success: ({ confirm }) => {
-        if (!confirm) return
-        store.applyCookSelected(plan.selected)
-        wx.showModal({
-          title: '做菜完成',
-          content: '库存已按所选菜谱扣减，本次选菜也已清空。如实际没有做，可以立即撤销。',
-          confirmText: '完成',
-          cancelText: '撤销扣减',
-          success: async ({ confirm, cancel }) => {
-            if (cancel && store.undoLastCook()) wx.showToast({ title: '已恢复库存', icon: 'success' })
-            if (confirm) {
-              try {
-                await preferenceStore.recordCooking(plan.selected.map((recipe) => recipe.id), plan.servings)
-                await householdStore.refresh({ force: true })
-              } catch (error) {
-                wx.showToast({ title: '库存已更新，家庭动态记录失败', icon: 'none' })
-              }
-            }
-          },
-        })
-      },
-    })
-  },
+  goTonight() { wx.switchTab({ url: '/pages/home/index' }) },
 
   // Enables WeChat forwarding from the recipes page.
   onShareAppMessage() {
     return createShareAppMessage({
-      title: '菜篮子：按现有食材配今晚的菜',
+      title: '菜篮子：家常菜谱，挑几道今晚吃',
       path: '/pages/recipes/index',
     })
   },
 
   // Enables sharing the recipes page to Moments.
   onShareTimeline() {
-    return createShareTimeline({ title: '菜篮子：按现有食材配今晚的菜' })
+    return createShareTimeline({ title: '菜篮子：家常菜谱，挑几道今晚吃' })
   },
 })

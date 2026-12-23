@@ -1,6 +1,7 @@
 const { store } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
 const { householdStore } = require('../../services/household-store')
+const { reminderStore } = require('../../services/reminder-store')
 const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
 const { showShareMenu, createShareAppMessage, createShareTimeline } = require('../../utils/share')
 
@@ -19,6 +20,9 @@ Page({
     household: {},
     householdTitle: '正在连接家庭厨房',
     householdDetail: '',
+    hasPantry: false,
+    hasReminders: false,
+    reminderText: '',
   },
 
   onLoad() {
@@ -28,7 +32,7 @@ Page({
     this.unsubscribeAuth = authStore.subscribe(() => this.refresh())
     this.unsubscribeHousehold = householdStore.subscribe(() => this.refresh())
     store.init()
-    authStore.init().then(() => this.refresh())
+    authStore.init().then(() => reminderStore.refresh()).then(() => this.refresh())
     householdStore.init().then(() => this.refresh())
     this.refresh()
   },
@@ -56,6 +60,7 @@ Page({
     const auth = authStore.view()
     const family = householdStore.view()
     const user = auth.user || {}
+    const dinnerReminder = reminderStore.preference.dinner
     const nextData = {
       roleDescription: auth.roleDescription,
       user,
@@ -65,13 +70,16 @@ Page({
       household: family.household,
       householdTitle: family.householdTitle,
       householdDetail: family.householdDetail,
+      hasPantry: view.hasPantry,
+      hasReminders: view.hasPantry || dinnerReminder.templateReady,
+      reminderText: !dinnerReminder.templateReady ? '库存里的食材快到期时提醒' : dinnerReminder.enabled ? `定好菜后，第二天 ${dinnerReminder.time} 提醒` : '菜单提醒已关闭',
     }
     if (!this.data.profileDirty) {
       nextData.draftNickname = user.nickname || ''
       nextData.draftAvatarUrl = user.avatarUrl || ''
     }
     this.setData(nextData)
-    updateTabBar(this, 4, view.metrics.shopping)
+    updateTabBar(this, 3, view.metrics.shopping)
   },
 
   inputNickname(event) {
@@ -127,6 +135,7 @@ Page({
   },
 
   goFamily() { wx.navigateTo({ url: '/pages/family/index' }) },
+  goPantry() { wx.navigateTo({ url: '/pages/pantry/index' }) },
   goReminders() { wx.navigateTo({ url: '/pages/reminders/index' }) },
   goPreferences() { wx.navigateTo({ url: '/pages/preferences/index' }) },
 
@@ -134,7 +143,7 @@ Page({
     if (!await authStore.requirePermission('kitchen:write')) return
     wx.showModal({
       title: '清空厨房数据',
-      content: '这会清空当前库存、采购清单和已选菜谱，并同步到云端。',
+      content: '这会清空买菜清单和食材库存，并同步到云端，家人的也会一起清空。今晚菜单不受影响。',
       success: ({ confirm }) => {
         if (!confirm) return
         store.resetData()
@@ -146,13 +155,13 @@ Page({
   // Enables WeChat forwarding from the profile page while landing recipients on home.
   onShareAppMessage() {
     return createShareAppMessage({
-      title: '菜篮子：家庭库存和菜谱小助手',
+      title: '菜篮子：打开就有今晚的一桌菜',
       path: '/pages/home/index',
     })
   },
 
   // Enables sharing the app entry to Moments.
   onShareTimeline() {
-    return createShareTimeline({ title: '菜篮子：家庭库存和菜谱小助手' })
+    return createShareTimeline({ title: '菜篮子：打开就有今晚的一桌菜' })
   },
 })

@@ -1,13 +1,16 @@
 <view class="preferences-page">
   <view class="preferences-nav" style="padding-top: {{headerPaddingTop}}px;"><view class="back-control" role="button" aria-label="返回" bindtap="goBack"><image src="/assets/icons/arrow-left.svg" mode="aspectFit" /></view><text>推荐偏好</text><view></view></view>
   <view class="preferences-content">
-    <view class="preferences-hero"><text class="hero-kicker">推荐偏好</text><text class="hero-title">留下更适合家里的菜</text><text class="hero-copy">忌口会排除，收藏与做菜记录会调整排序。</text></view>
+    <view class="preferences-hero"><text class="hero-kicker">推荐偏好</text><text class="hero-title">留下更适合家里的菜</text><text class="hero-copy">忌口的菜不会配进来，平时换掉和定下的菜也会记着。</text></view>
 
     <view class="section-card">
       <text class="section-title">不吃或需要避开的食材</text>
-      <text class="section-copy">只影响推荐，不会删除库存。</text>
+      <text class="section-copy">家里任何一个人设了，全家的菜单都会避开。</text>
       <view class="chip-grid"><view wx:for="{{exclusions}}" wx:key="name" class="chip {{item.selected ? 'selected' : ''}}" data-name="{{item.name}}" bindtap="toggleExclusion">{{item.selected ? '✓ ' : ''}}{{item.name}}</view></view>
       <view class="custom-row"><input maxlength="20" value="{{customIngredient}}" placeholder="添加其他食材" bindinput="inputCustom" bindconfirm="addCustom" /><view class="add-custom" bindtap="addCustom">添加</view></view>
+      <text wx:if="{{familyText}}" class="section-note">家人还设了：{{familyText}}</text>
+      <text wx:if="{{effectText}}" class="section-note">{{effectText}}</text>
+      <text wx:if="{{garnishText}}" class="section-note">{{garnishText}}</text>
     </view>
 
     <picker range="{{timeLabels}}" value="{{preferredTimeIndex}}" bindchange="pickTime"><view class="section-card time-card"><view><text class="section-title">常用做饭时长</text><text class="section-copy">超时菜谱会降低优先级。</text></view><view class="time-choice"><text class="time-value">{{timeLabels[preferredTimeIndex]}}</text><image src="/assets/icons/chevron-right.svg" mode="aspectFit" /></view></view></picker>
