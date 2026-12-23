@@ -11,14 +11,14 @@ function showShareMenu() {
 /**
  * Builds the object returned by a page's onShareAppMessage handler.
  *
- * @param {{ title: string, path?: string }} options
- * @returns {{ title: string, path: string }}
+ * @param {{ title: string, path?: string, imageUrl?: string }} options
+ * @returns {{ title: string, path: string, imageUrl?: string }}
  */
 function createShareAppMessage(options) {
-  return {
-    title: options.title,
-    path: options.path || DEFAULT_SHARE_PATH,
-  }
+  const message = { title: options.title, path: options.path || DEFAULT_SHARE_PATH }
+  // Without an image WeChat uses a screenshot of the current page.
+  if (options.imageUrl) message.imageUrl = options.imageUrl
+  return message
 }
 
 /**

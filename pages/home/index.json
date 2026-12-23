@@ -2,6 +2,6 @@
   "navigationStyle": "custom",
   "enablePullDownRefresh": true,
   "usingComponents": {
-    "section-heading": "/components/section-heading/index"
+    "recipe-content": "/components/recipe-content/index"
   }
 }

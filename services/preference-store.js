@@ -65,11 +65,6 @@ class PreferenceStore {
   async toggleHidden(recipeId, enabled) { return this.save(await callCloud('recommendations', 'toggleHidden', { recipeId, enabled })) }
   async rateRecipe(recipeId, reaction) { return this.save(await callCloud('recommendations', 'rateRecipe', { recipeId, reaction })) }
   async saveDietary(payload) { return this.save(await callCloud('recommendations', 'saveDietary', { payload })) }
-  async recordCooking(recipeIds, servings) {
-    const operationId = `cook-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-    const result = await callCloud('recommendations', 'recordCooking', { payload: { recipeIds, servings, operationId } })
-    return this.save({ historySummary: result.historySummary })
-  }
 
   recipeMeta(recipe) {
     const id = recipe && recipe.id

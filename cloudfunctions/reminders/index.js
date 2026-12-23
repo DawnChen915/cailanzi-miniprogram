@@ -165,7 +165,7 @@ async function dispatchOne(preference, template, today) {
   if (await readDocument(sends, sendId)) return { skipped: 'already-sent' }
   await cloud.openapi.subscribeMessage.send({
     touser: preference.openId,
-    page: 'pages/home/index?from=expiry-reminder',
+    page: 'pages/pantry/index?from=expiry-reminder',
     lang: 'zh_CN',
     miniprogramState: template.miniprogramState || 'formal',
     templateId: template.templateId,

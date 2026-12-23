@@ -27,6 +27,23 @@
   z-index: 1;
 }
 
+.back-control {
+  width: 72rpx;
+  height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 18rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.back-control image {
+  width: 28rpx;
+  height: 28rpx;
+  filter: brightness(0) saturate(100%) invert(29%) sepia(57%) saturate(814%) hue-rotate(91deg) brightness(83%);
+}
+
 .receipt-scan-entry {
   width: 100%;
   min-height: 76rpx;

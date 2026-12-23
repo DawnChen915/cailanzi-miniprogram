@@ -1,19 +1,22 @@
 # 菜篮子微信小程序
 
-原生微信小程序版本。1.0 定位为家庭自用工具，使用微信云开发保存菜谱、家庭库存和采购清单。
+原生微信小程序版本。打开就有今晚的一桌菜：按人数配好荤菜、素菜和汤，发到家庭群让家人点，定下来自动生成买菜清单。不需要录入或维护食材库存。使用微信云开发保存数据。
 
 ## 界面预览
 
 <p align="center">
-  <img src="docs/screenshots/home.png" alt="今日概览" width="31%">
-  <img src="docs/screenshots/pantry.png" alt="家庭库存" width="31%">
-  <img src="docs/screenshots/recipes.png" alt="菜谱推荐" width="31%">
+  <img src="docs/screenshots/home.png" alt="今晚菜单" width="31%">
+  <img src="docs/screenshots/table.png" alt="家人点菜" width="31%">
+  <img src="docs/screenshots/votes.png" alt="看到家人想吃什么" width="31%">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/shopping.png" alt="采购清单" width="31%">
+  <img src="docs/screenshots/shopping.png" alt="买菜清单" width="31%">
+  <img src="docs/screenshots/recipes.png" alt="菜谱" width="31%">
   <img src="docs/screenshots/profile.png" alt="个人与家庭设置" width="31%">
 </p>
+
+以上为用页面代码渲染的效果图，不是真机截图。
 
 ## 云开发环境
 
@@ -31,11 +34,11 @@ node scripts/configure-local.mjs
 
 脚本会生成被 Git 忽略的 `utils/local-config.js`，并同步本地微信开发者工具项目配置中的 AppID。`.env` 和生成文件不要提交；公开仓库只保留 `.env.example`。
 
-页面采用离线优先策略：先从 `wx.getStorageSync` 恢复界面，再从云端读取当前微信用户的数据；云端暂不可用时，库存和采购流程仍可在当前设备继续使用。
+页面采用离线优先策略：先从 `wx.getStorageSync` 恢复界面，再从云端读取当前微信用户的数据；云端暂不可用时，配菜、定菜和买菜清单仍可在当前设备继续使用，只有“发给家人选”需要联网。
 
 ## 菜谱来源
 
-扩展菜谱参考并改编自 [Anduin2017/HowToCook](https://github.com/Anduin2017/HowToCook)（Unlicense）。原始做法已按本项目的家庭库存匹配、人数换算和采购清单字段进行精简整理。
+扩展菜谱参考并改编自 [Anduin2017/HowToCook](https://github.com/Anduin2017/HowToCook)（Unlicense）。原始做法已按本项目的人数换算和买菜清单字段进行精简整理。
 
 公共菜谱数据以云数据库 `recipes` 集合为准。`database/recipes.import.json` 已按微信云开发导入要求整理为 JSON Lines 格式（一行一个菜谱对象），可直接导入 `recipes` 集合；如果集合里已有同 `_id` 菜谱，导入前请清空 `recipes` 或选择覆盖/更新已有记录。公共菜谱缺少人工维护的热量时，会根据食材、用量和基础份数展示“约千卡/人”的估算值。家庭成员自建的餐谱保存在 `custom_recipes` 集合，可记录成品图和每人份热量，并只对当前家庭可见；公共菜谱的家庭成品图保存在 `recipe_household_images`，同一家庭共享、不同家庭隔离。
 
@@ -43,36 +46,39 @@ node scripts/configure-local.mjs
 
 小程序按真实页面拆分，不在单个页面里通过状态变量模拟 Tab：
 
-- `pages/home/`：今日概览、库存提醒和菜谱建议
-- `pages/pantry/`：库存筛选、增删改和数量调整
-- `pages/recipes/`：人数调整、菜谱选择、详情、生成清单和做菜扣减
-- `pages/shopping/`：采购勾选和确认入库
+- `pages/home/`：今晚菜单，包含换菜、调人数、发给家人、定菜和看做法
+- `pages/table/`：家人从分享卡片打开的点菜页，不需要加入家庭
+- `pages/recipes/`：按类别浏览、按菜名或食材搜索、加到今晚、私房菜
+- `pages/shopping/`：今晚的买菜清单，调料折叠为“家里应该有”
 - `pages/profile/`：云同步状态、本地缓存说明、备案号、版本号和数据清空入口
+- `pages/pantry/`：可选的食材库存，从“我的”进入，不影响配菜
 - `pages/family/`：家庭厨房成员、邀请加入、退出和近期协作记录
 - `pages/reminders/`：每位成员独立设置临期提醒时间和订阅消息授权
 - `pages/preferences/`：忌口、常用做饭时长、收藏和减少推荐管理
 - `services/auth-store.js`：微信身份登录、登录态缓存、头像上传和客户端权限守卫
-- `custom-tab-bar/`：五个主页面的统一底部导航和采购数量角标
-- `components/`：页面标题、分区标题和菜谱卡片等复用视图
-- `services/kitchen-store.js`：唯一业务状态源，负责本地持久化、云同步队列、库存计算、菜谱匹配、采购和做菜流程
+- `custom-tab-bar/`：四个主页面（今晚、菜谱、清单、我的）的底部导航和待买数量角标
+- `components/`：页面标题、菜谱卡片、用量与做法等复用视图
+- `services/dinner-store.js`：今晚菜单的状态源，负责每天换新、换菜、分享、合并家人选择、定菜和同步
+- `services/kitchen-store.js`：菜谱、买菜清单和可选库存的状态源，负责本地持久化和云同步队列
+- `utils/dinner-planner.js`：配菜规则（荤素汤分类、按人数配菜、避开最近吃过的、用量换算），纯函数
 - `utils/layout.js`：胶囊安全区和 TabBar 状态等小程序布局适配
 
-页面文件只负责展示和交互；库存、菜谱、采购和同步规则应继续放在 `services/kitchen-store.js`，数据库操作继续只通过云函数完成。
+页面文件只负责展示和交互；配菜规则放在 `utils/dinner-planner.js`，业务状态和同步放在 `services/`，数据库操作只通过云函数完成。
 
-## 低维护使用方式
+## 今晚菜单怎么工作
 
-- 首次没有库存时，可从首页或库存空状态进入“快速建立库存”，勾选家中常备食材后一次加入；数量只是可编辑的家庭常用值。
-- 手动添加食材时，名称会尽量匹配菜谱里的标准食材，并自动带出单位、分类、存放位置和预警值；保质期等字段收在“更多设置”中，不再要求每次完整填写。
-- 库存快捷加减按单位使用合理步长：克/毫升每次 50，千克/斤/升每次 0.1，计数单位每次 1。
-- 菜谱“可做”以主料是否齐全为准，不再把克、毫升和个混合计算；葱姜蒜及调味料缺少时会提示，但不会把整道菜判为不可做。
-- 菜谱支持按“食材已齐、只缺 1 样、临期优先、30 分钟内”筛选和按菜名搜索；做菜扣减后会清空本次选菜，并提供一次立即撤销入口。
-- 家庭成员可以自建、编辑和删除私房餐谱，上传成品图、逐条填写食材与步骤，并按“千卡/人”标记热量；自建餐谱同样参与库存匹配、采购清单和做菜扣减。图片会在客户端以 60% 质量再次压缩，压缩后仍超过 5MB 时阻止上传。
-- 公共菜谱支持上传家庭自己的成品图，家庭成员均可看到和更换，其他家庭不可见。
-- 菜谱默认结合库存齐备程度、临期食材、收藏、喜欢/不喜欢、常用时长和近三天做菜记录排序；忌口和“减少推荐”的菜默认不再出现。
-- “想吃”是成员自己的当日意愿，不会直接生成采购清单；“今晚菜单”仍代表家庭已经确定要做的菜。多人家庭首页会汇总今天想吃和已经做好的菜。
-- 采购清单支持手动添加、修改数量和移除；重新按菜谱生成时会保留手动添加项。
-- 采购清单支持生成图片并保存到手机相册，超过 24 项时自动分页；首次使用需要用户主动授予相册写入权限。
-- 易腐食材采购入库会创建新批次，不再合并到旧的过期库存；可为本次易腐食材统一补充到期日。
+- 每天自动配一桌：1 人一荤一素；2–3 人一荤一素一汤；4 人两荤一素一汤；5–6 人两荤两素一汤；7–8 人三荤两素一汤。面、饭、粥、饺子不会自动配，可以自己加。
+- 前两天吃过的菜只有在同类没有别的可选时才会再出现，一周内吃过的会明显减少；忌口和“减少推荐”的菜不会配，收藏和喜欢的更常出现，超过常用时长的更少出现。
+- 用量按人数换算。菜谱原本是单独一道菜的量，所以菜多时每道会相应减量，个数取整。
+- “发给家人选”会带上今晚的菜和每类一道备选。打开链接的人不会加入家庭，只能看到这一桌并选择想吃的菜；链接只在当天有效，拿到链接的人都能点菜。
+- 同一家庭每天只有一桌菜，成员看到的是同一份。家庭成员在菜谱里点“想吃”，也会出现在今晚菜单里。
+- 定菜后生成买菜清单；之后换菜或改人数，清单会跟着更新，已勾选、已买好和手动添加的项目会保留。
+- 清单可以生成图片保存到相册，超过 24 项时自动分页；首次使用需要用户授予相册写入权限。
+- 私房菜由家庭成员自建，可上传成品图、填写食材与步骤，同样参与配菜和清单。图片会以 60% 质量再次压缩，仍超过 5MB 时阻止上传。公共菜谱也可以上传自己家的成品图，只有本家庭可见。
+
+## 食材库存（可选）
+
+库存不再是主流程，配菜和清单都不依赖它。以前记录的数据原样保留，从“我的 → 食材库存”进入；有库存记录时，“我的”会显示临期提醒，清单页也会多一个“买好了，并记入库存”。
 
 ## 数据库集合
 
@@ -85,16 +91,18 @@ node scripts/configure-local.mjs
 - `households`：家庭厨房主体，包含名称、所有者和成员数
 - `household_members`：成员关系；文档 ID 使用成员 OpenID，当前一名用户只加入一个家庭
 - `household_invites`：七天有效、限制使用次数的家庭邀请
+- `dinner_tables`：每个家庭每天一桌菜；文档 ID 为 `家庭ID_日期`，包含菜单、备选、状态和分享 token
+- `dinner_votes`：每个人在每桌菜上的选择；文档 ID 由桌子和 OpenID 哈希得到，同一人重复提交只保留最新一次
 - `kitchen_states`：每个家庭一份厨房状态；文档 ID 使用家庭 ID，旧的个人状态会在首次建立家庭时自动迁移
 - `kitchen_operations`：家庭库存增量同步的幂等操作记录
 - `operation_logs`：库存同步和成员管理的内部审计记录，不直接展示给家庭成员
 - `meal_wishes`：每位成员当天想吃的菜；同一成员、日期和菜谱只有一条当前记录
-- `family_activities`：想吃、完成做菜和家庭成员变更等用户可读动态
+- `family_activities`：想吃、定菜和家庭成员变更等用户可读动态
 - `notification_preferences`：每位成员的提醒时间、提前天数和可用订阅次数
 - `reminder_sends`：按成员、家庭和日期去重的提醒发送记录
 - `app_settings`：云端功能配置；临期提醒使用 `reminder_template` 文档
 - `recipe_preferences`：每位成员自己的收藏、反馈、忌口和做饭时长偏好
-- `cooking_history`：家庭共享的已完成做菜记录，用于降低连续重复推荐
+- `cooking_history`：旧版的做菜记录，新版不再写入，避开重复改用 `dinner_tables`
 - `orders`：后续商业化版本的用户订单
 - `admins`：管理员授权名单；以 OpenID 为文档 ID，并设置 `enabled: true`
 
@@ -103,18 +111,19 @@ node scripts/configure-local.mjs
 ## 云函数
 
 - `auth`：静默建立微信账号、读取当前用户、更新头像昵称并下发权限
-- `kitchen`：初始化、云端同步、生成清单、采购入库、做菜扣减，并校验账号状态
+- `dinner`：今晚菜单的读取与保存、免加入的点菜链接、家人选择，以及仅管理员可用的使用统计
+- `kitchen`：初始化、菜谱读取、清单与库存同步、小票识别，并校验账号状态
 - `household`：创建个人家庭、生成邀请、加入/退出家庭、管理成员和维护当日想吃状态
 - `reminders`：保存个人提醒设置、登记订阅授权，并由定时触发器聚合发送临期提醒
-- `recommendations`：保存个人菜谱偏好、家庭做菜历史和完成做菜动态
+- `recommendations`：保存个人菜谱偏好，并保留旧版做菜记录接口
 - `orders`：后续商业化版本预留，当前小程序未调用
 - `admin`：管理员订单和菜谱操作，以 `admins` 集合为最终授权依据
 
-首次部署时，依次右键 `auth`、`household`、`kitchen`、`reminders`、`recommendations` 云函数目录，选择“上传并部署：云端安装依赖”。`kitchen` 云函数包含 `config.json`，用于声明 `ocr.printedText` 云调用权限；`reminders` 的 `config.json` 会声明订阅消息云调用权限并创建每 10 分钟触发一次的定时器。使用“扫小票入库”前，需要确认当前云环境已支持 OCR 云调用。小票图片会先在客户端压缩，云函数只接受 2MB 以内的 JPG/PNG，并在识别后尽力删除临时云文件。真实小票 OCR 会记录到当前用户的 `users` 文档里，默认每人每天最多识别 30 次，用于控制免费额度和异常调用。调试解析规则时，可以在云函数测试里调用 `kitchen` 的 `scanReceipt`，直接传 `{ "action": "scanReceipt", "lines": ["生菜 400g", "鸡腿肉 260克", "2x 鸡蛋", "大米 1袋", "青椒 半斤"] }`，这种文本调试不会调用 OCR，也不会消耗每日额度。启用订单或管理后台时，再部署 `orders`、`admin`。
+首次部署时，依次右键 `auth`、`household`、`dinner`、`kitchen`、`reminders`、`recommendations` 云函数目录，选择“上传并部署：云端安装依赖”。`kitchen` 云函数包含 `config.json`，用于声明 `ocr.printedText` 云调用权限；`reminders` 的 `config.json` 会声明订阅消息云调用权限并创建每 10 分钟触发一次的定时器。使用“扫小票入库”前，需要确认当前云环境已支持 OCR 云调用。小票图片会先在客户端压缩，云函数只接受 2MB 以内的 JPG/PNG，并在识别后尽力删除临时云文件。真实小票 OCR 会记录到当前用户的 `users` 文档里，默认每人每天最多识别 30 次，用于控制免费额度和异常调用。调试解析规则时，可以在云函数测试里调用 `kitchen` 的 `scanReceipt`，直接传 `{ "action": "scanReceipt", "lines": ["生菜 400g", "鸡腿肉 260克", "2x 鸡蛋", "大米 1袋", "青椒 半斤"] }`，这种文本调试不会调用 OCR，也不会消耗每日额度。启用订单或管理后台时，再部署 `orders`、`admin`。
 
 安全更新后，小票和菜谱图片必须先调用 `kitchen/createUploadPath` 获取绑定当前微信用户的上传路径，云函数会在保存或删除前复核路径、文件大小和图片格式。部署本版本时需同步更新小程序端和 `kitchen` 云函数；重新部署 `household` 后请重新生成家庭邀请，新的邀请会使该家庭此前的邀请链接失效。
 
-建议在云数据库为以下查询创建复合索引：`household_members(householdId, status)`、`custom_recipes(householdId, updatedAt desc)`、`operation_logs(householdId, createdAt desc)`、`cooking_history(householdId, createdAt desc)`、`family_activities(householdId, createdAt desc)`、`meal_wishes(householdId, targetDate, recipeId)`。所有新增集合继续保持“仅管理端可读写”，小程序端不直接访问。
+建议在云数据库为以下查询创建复合索引：`household_members(householdId, status)`、`custom_recipes(householdId, updatedAt desc)`、`operation_logs(householdId, createdAt desc)`、`cooking_history(householdId, createdAt desc)`、`family_activities(householdId, createdAt desc)`、`meal_wishes(householdId, targetDate, recipeId)`、`dinner_tables(householdId, status, date)`、`dinner_tables(tokens)`、`dinner_votes(tableId)`。所有新增集合继续保持“仅管理端可读写”，小程序端不直接访问。
 
 ## 临期提醒模板配置
 
@@ -140,12 +149,31 @@ node scripts/configure-local.mjs
 1. 用账号 A 首次进入，确认自动得到个人家庭且旧库存仍在；生成邀请并分享给账号 B。
 2. 账号 B 加入后，两端修改不同库存行，重新进入页面确认增量合并且家庭活动有记录。
 3. 账号 B 退出，确认回到新的个人厨房；账号 A 的家庭库存不被带走。
-4. 在菜谱详情收藏、喜欢或减少推荐，再进入“我的 → 推荐偏好”设置忌口和做饭时长，确认首页与菜谱页排序随之变化。
-5. 完成一道菜并选择“完成”，确认其做菜次数增加；选择“撤销扣减”时不应写入做菜历史。
-6. 账号 A 在菜谱卡片点击“想吃”，账号 B 重新进入首页后应看到该菜；账号 B 也点击后应显示 2 人想吃。取消想吃只更新人数，不新增动态。
-7. 将该菜加入今晚菜单并完成做菜，确认当天的想吃状态被清除，首页和家庭厨房页出现“某某做了某道菜”；撤销扣减时不产生完成动态。
+4. 在菜谱详情收藏、喜欢或减少推荐，再进入“我的 → 推荐偏好”设置忌口和做饭时长，确认今晚菜单不再配到这些菜。
+5. 账号 A 在今晚菜单点“发给家人选”，发到有账号 C 的聊天；账号 C 打开后不加入家庭就能点菜，回到账号 A 下拉刷新，能看到谁想吃什么。
+6. 账号 A 点“按大家选的来”，再点“就吃这些”，确认清单页出现食材、调料折叠在“家里应该有”；账号 C 重新打开链接看到已定的菜。
+7. 账号 A 在菜谱里点“想吃”，账号 B 重新进入今晚菜单后应能看到。
+8. 第二天打开，确认换了新的一桌，昨天的链接提示已经吃过。
 
-“扫小票入库”入口统一放在“库存”页面，复用同一套识别、确认和批量入库流程。确认入库后会按食材别名、分类和单位维度同步采购清单：数量足够时移除对应清单行，数量不足时只扣减已入库数量。
+## 看有没有人真的在用
+
+在微信开发者工具里用管理员账号（OpenID 已加入 `admins` 集合且 `enabled: true`）登录，在控制台执行：
+
+```js
+wx.cloud.callFunction({ name: 'dinner', data: { action: 'stats' } }).then((res) => console.log(res.result.data))
+```
+
+返回最近四周的数据：`activeHouseholds` 是当周分享或定过菜的家庭数，`returningHouseholds` 是上一周也用过的家庭数，`guestsPerShare` 是平均每次分享带来几个外部家人点菜，`guestsWhoMadeOwnTable` 是点过菜的人里后来自己开桌的人数。只打开看看、没有分享也没有定菜的家庭不会计入。
+
+## 自动测试
+
+```bash
+node --test tests/*.test.js
+```
+
+需要 Node.js 22，不用安装依赖。测试会用内存数据库运行真实的云函数，并模拟多台手机走完配菜、分享、点菜、定菜和买菜流程；真机上的分享卡片和昵称填写仍需手动验收。
+
+“扫小票入库”入口统一放在“我的 → 食材库存”页面，复用同一套识别、确认和批量入库流程。确认入库后会按食材别名、分类和单位维度同步采购清单：数量足够时移除对应清单行，数量不足时只扣减已入库数量。
 
 小票图片仅作为 OCR 临时输入使用：客户端上传后由 `kitchen/scanReceipt` 下载识别，云函数会在 `finally` 中删除临时云文件，客户端也会在调用结束后兜底删除同一个文件；库存只保存用户确认后的食材数据，不保存小票图片。
 
@@ -168,7 +196,7 @@ node scripts/configure-local.mjs
 1. 用微信开发者工具导入本目录。
 2. 执行“本地配置”章节中的命令，并确认开发者工具使用 `.env` 中的云环境。
 3. 创建“数据库集合”章节列出的集合，将权限设为“仅管理端可读写”，并将 `database/recipes.import.json` 导入 `recipes` 集合。
-4. 部署 `auth`、`household`、`kitchen`、`reminders`、`recommendations` 云函数，再配置提醒模板文档和复合索引。
+4. 部署 `auth`、`household`、`dinner`、`kitchen`、`reminders`、`recommendations` 云函数，再配置提醒模板文档和复合索引。
 5. 重新编译，进入“我的”页面查看云端同步状态，并在“菜谱”页面确认已加载云端菜谱。
 
 上传代码前，`project.config.json` 会从小程序主包排除生成脚本、菜谱导入文件、未引用的品牌图标源文件和本说明文档；这些文件仍保留在本地，不影响云函数部署与后续维护。使用“保存到手机相册”前，还需在微信公众平台的用户隐私保护指引中如实声明相册写入用途。

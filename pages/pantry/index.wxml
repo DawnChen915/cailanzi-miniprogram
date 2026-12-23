@@ -2,7 +2,8 @@
   <view class="pantry-hero" style="padding-top: {{headerPaddingTop}}px;">
     <image class="pantry-hero-bg" src="/assets/backgrounds/pantry-header.jpg" mode="aspectFill" />
     <view class="pantry-hero-content">
-      <page-heading title="我的库存" action-icon="plus" action-aria-label="添加食材" action-variant="primary" show-illustration="{{false}}" bind:action="openAdd" />
+      <view class="back-control" role="button" aria-label="返回" bindtap="goBack"><image src="/assets/icons/arrow-left.svg" mode="aspectFit" /></view>
+      <page-heading title="食材库存" action-icon="plus" action-aria-label="添加食材" action-variant="primary" show-illustration="{{false}}" bind:action="openAdd" />
       <view class="receipt-scan-entry {{scanningReceipt ? 'scanning' : ''}}" bindtap="scanReceipt" hover-class="receipt-scan-hover">
         <view class="receipt-scan-main"><view class="receipt-scan-icon"><image src="/assets/icons/scan.svg" mode="aspectFit" /></view><text class="receipt-scan-title">{{scanningReceipt ? '正在识别' : '扫小票入库'}}</text></view>
         <image class="receipt-scan-arrow" src="/assets/icons/chevron-right.svg" mode="aspectFit" />
