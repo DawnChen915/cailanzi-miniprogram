@@ -1,11 +1,12 @@
 const { callCloud } = require('../utils/cloud')
 const { authStore } = require('./auth-store')
+const { avoidedIn } = require('../utils/diet-rules')
 
 const STORAGE_KEY = 'cailanzi_recipe_preferences_v1'
 const CLOUD_CACHE_TTL_MS = 5 * 60 * 1000
 
 function defaults() {
-  return { favoriteIds: [], hiddenIds: [], likedIds: [], dislikedIds: [], excludedIngredients: [], preferredMaxTime: 45, historySummary: {} }
+  return { favoriteIds: [], hiddenIds: [], likedIds: [], dislikedIds: [], excludedIngredients: [], familyExcludedIngredients: [], preferredMaxTime: 45, historySummary: {} }
 }
 
 class PreferenceStore {
@@ -66,17 +67,22 @@ class PreferenceStore {
   async rateRecipe(recipeId, reaction) { return this.save(await callCloud('recommendations', 'rateRecipe', { recipeId, reaction })) }
   async saveDietary(payload) { return this.save(await callCloud('recommendations', 'saveDietary', { payload })) }
 
+  // Everything the household avoids: this person's own list plus what the others at home have set.
+  exclusions() {
+    return Array.from(new Set(this.data.excludedIngredients.concat(this.data.familyExcludedIngredients || [])))
+  }
+
   recipeMeta(recipe) {
     const id = recipe && recipe.id
     const history = this.data.historySummary[id] || {}
-    const ingredientNames = (recipe && recipe.ingredients || []).map((item) => String(item[1] || ''))
-    const excluded = this.data.excludedIngredients.some((name) => ingredientNames.some((ingredient) => ingredient.includes(name)))
+    const excludedBy = avoidedIn(recipe, this.exclusions())
     return {
       favorite: this.data.favoriteIds.includes(id),
       hidden: this.data.hiddenIds.includes(id),
       liked: this.data.likedIds.includes(id),
       disliked: this.data.dislikedIds.includes(id),
-      excluded,
+      excluded: excludedBy.length > 0,
+      excludedBy,
       cookedCount: Number(history.cookedCount || 0),
       lastCookedAt: history.lastCookedAt || null,
     }

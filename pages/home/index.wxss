@@ -32,9 +32,11 @@
 .dish-time { color: #7b847d; font-size: 21rpx; }
 .dish-name,
 .dish-main-text,
+.dish-avoid,
 .dish-wanted { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dish-name { margin-top: 10rpx; color: #1d2720; font-size: 31rpx; font-weight: 800; line-height: 1.3; }
 .dish-main-text { margin-top: 6rpx; color: #707b73; font-size: 22rpx; line-height: 1.4; }
+.dish-avoid { margin-top: 6rpx; color: #a8560c; font-size: 22rpx; font-weight: 700; line-height: 1.4; }
 .dish-wanted { margin-top: 6rpx; color: #b44134; font-size: 22rpx; font-weight: 700; line-height: 1.4; }
 .dish-swap { min-height: 72rpx; display: flex; align-items: center; flex: 0 0 auto; margin-left: 14rpx; padding: 0 20rpx; border-radius: 36rpx; color: #176b35; background: #edf4ed; font-size: 23rpx; font-weight: 700; }
 .dish-chevron { flex: 0 0 26rpx; margin: 0 6rpx 0 14rpx; opacity: 0.5; }

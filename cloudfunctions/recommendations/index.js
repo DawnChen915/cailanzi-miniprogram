@@ -84,9 +84,20 @@ async function historySummary(householdId) {
   return summary
 }
 
+// One table serves everyone, so what any other active member avoids applies to the whole household.
+// Only the ingredients are returned, never who asked for them.
+async function familyExclusions(openId, householdId) {
+  const active = (await members.where({ householdId, status: 'active' }).limit(100).get()).data
+  const others = active.map((member) => member._id).filter((id) => id !== openId)
+  if (!others.length) return []
+  const saved = (await preferences.where({ _id: db.command.in(others) }).limit(100).get()).data
+  return Array.from(new Set(saved.reduce((names, item) => names.concat(normalizePreference(item).excludedIngredients), [])))
+}
+
 async function bootstrap(openId) {
   const householdId = await householdIdFor(openId)
-  return { ...(await readPreference(openId)), historySummary: await historySummary(householdId) }
+  const [preference, summary, familyExcludedIngredients] = await Promise.all([readPreference(openId), historySummary(householdId), familyExclusions(openId, householdId)])
+  return { ...preference, familyExcludedIngredients, historySummary: summary }
 }
 
 async function toggleInList(openId, field, recipeId, enabled) {

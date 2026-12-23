@@ -1,5 +1,6 @@
 const { store } = require('../../services/kitchen-store')
 const { preferenceStore } = require('../../services/preference-store')
+const { avoidedIn } = require('../../utils/diet-rules')
 const { getHeaderPaddingTop } = require('../../utils/layout')
 
 const commonIngredients = ['花生', '虾', '蟹', '牛奶', '鸡蛋', '香菜', '辣椒', '葱', '姜', '蒜']
@@ -10,6 +11,8 @@ Page({
     headerPaddingTop: 96,
     exclusions: [],
     customIngredient: '',
+    familyText: '',
+    effectText: '',
     preferredMaxTime: 45,
     preferredTimeIndex: 2,
     timeLabels: ['15分钟内', '30分钟内', '45分钟内', '60分钟内', '90分钟内'],
@@ -41,12 +44,22 @@ Page({
       preferredTimeIndex: Math.max(0, timeOptions.indexOf(Number(preference.preferredMaxTime))),
       favoriteCount: (preference.favoriteIds || []).length,
       hiddenRecipes,
+      familyText: (preference.familyExcludedIngredients || []).join('、'),
     })
+    this.updateEffect()
+  },
+
+  // Shows what the current choices do before they are saved; one garnish can rule out half of the recipes.
+  updateEffect() {
+    const words = this.data.exclusions.filter((item) => item.selected).map((item) => item.name).concat(preferenceStore.data.familyExcludedIngredients || [])
+    const avoided = words.length ? store.recipes.filter((recipe) => avoidedIn(recipe, words).length).length : 0
+    this.setData({ effectText: words.length && store.recipes.length ? `会避开 ${avoided} 道菜，还能配 ${store.recipes.length - avoided} 道` : '' })
   },
 
   toggleExclusion(event) {
     const name = event.currentTarget.dataset.name
     this.setData({ exclusions: this.data.exclusions.map((item) => item.name === name ? { ...item, selected: !item.selected } : item) })
+    this.updateEffect()
   },
 
   inputCustom(event) { this.setData({ customIngredient: event.detail.value }) },
@@ -55,6 +68,10 @@ Page({
     if (!name) return
     if (this.data.exclusions.some((item) => item.name === name)) return this.setData({ customIngredient: '' })
     this.setData({ exclusions: this.data.exclusions.concat({ name, selected: true }), customIngredient: '' })
+    this.updateEffect()
+    if (store.recipes.length && !store.recipes.some((recipe) => avoidedIn(recipe, [name]).length)) {
+      wx.showToast({ title: `现有菜谱里没有用到“${name}”`, icon: 'none' })
+    }
   },
 
   pickTime(event) {

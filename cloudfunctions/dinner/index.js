@@ -144,16 +144,14 @@ async function publicTable(table, openId) {
 
 // Adds what only the household itself may see; relatives with a shared link never receive these fields.
 async function householdTable(table, openId) {
-  return { ...await publicTable(table, openId), rejected: table.rejected || [] }
+  return { ...await publicTable(table, openId), rejected: table.rejected || [], upcoming: table.upcoming || [] }
 }
 
-// Returns the menu that was prepared for today when an earlier dinner was decided, newest first.
-async function preparedDishes(householdId, date) {
-  const earlier = await readList(tables.where({ householdId, date: command.gte(chinaDateKey(-UPCOMING_DAYS)) }).limit(UPCOMING_DAYS + 1))
-  const prepared = earlier.sort((left, right) => (left.date < right.date ? 1 : -1))
-    .map((table) => (table.upcoming || []).find((item) => item.date === date))
-    .find(Boolean)
-  return prepared ? prepared.dishes : []
+// Returns the menus that were prepared from today on, taken from the newest table that has any.
+async function preparedMenus(householdId, date) {
+  const recent = await readList(tables.where({ householdId, date: command.gte(chinaDateKey(-UPCOMING_DAYS)) }).limit(UPCOMING_DAYS + 1))
+  const newest = recent.sort((left, right) => (left.date < right.date ? 1 : -1)).find((table) => (table.upcoming || []).length)
+  return newest ? newest.upcoming.filter((item) => item.date >= date) : []
 }
 
 function safeUpcoming(value, date) {
@@ -174,7 +172,7 @@ async function getTonight(openId) {
     householdId,
     date,
     table: table ? await householdTable(table, openId) : null,
-    prepared: table ? [] : await preparedDishes(householdId, date),
+    upcoming: await preparedMenus(householdId, date),
     // A fresh token costs nothing until the menu is actually shared and saved with it.
     shareToken: table && table.tokens && table.tokens.length ? table.tokens[table.tokens.length - 1] : newToken(),
     recent: history.filter((item) => item.date < date).map((item) => ({ date: item.date, dishes: item.dishes || [], rejected: item.rejected || [], decided: true })),
@@ -228,6 +226,7 @@ async function saveTonight(openId, payload = {}) {
   const token = payload.shared === true ? safeToken(payload.shareToken) : ''
   if (payload.shared === true && !token) throw new Error('分享链接无效，请刷新后重试')
   const tableId = tableIdFor(householdId, date)
+  const upcoming = safeUpcoming(payload.upcoming, date)
   const saved = await withCollections(() => db.runTransaction(async (transaction) => {
     const reference = transaction.collection(TABLES_COLLECTION).doc(tableId)
     let current = null
@@ -247,7 +246,7 @@ async function saveTonight(openId, payload = {}) {
       status,
       rejected: safeIds(payload.rejected, MAX_CANDIDATES),
       // Reopening tonight's menu must not cancel the evenings that were already prepared.
-      upcoming: status === 'decided' ? safeUpcoming(payload.upcoming, date) : current && current.upcoming || [],
+      upcoming: upcoming.length ? upcoming : current && current.upcoming || [],
       tokens,
       shared: Boolean(token || (current && current.shared)),
       hostOpenId: token ? openId : current && current.hostOpenId || openId,

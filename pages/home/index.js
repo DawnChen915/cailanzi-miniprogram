@@ -1,6 +1,7 @@
 const { store } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
 const { householdStore } = require('../../services/household-store')
+const { preferenceStore } = require('../../services/preference-store')
 const { dinnerStore } = require('../../services/dinner-store')
 const { reminderStore } = require('../../services/reminder-store')
 const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
@@ -60,6 +61,8 @@ Page({
     Promise.all([
       store.recipes.length ? null : store.loadCloudData(),
       householdStore.refresh({ force: true }),
+      // Someone at home may just have added something they cannot eat.
+      preferenceStore.refresh({ force: true }),
       dinnerStore.refresh(),
     ]).finally(() => wx.stopPullDownRefresh())
   },

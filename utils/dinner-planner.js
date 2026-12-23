@@ -171,11 +171,12 @@ function planMenu(options) {
 }
 
 // Plans the next few evenings in one go, each avoiding the ones before it, so a reminder can name real dishes.
+// `keepFor(date)` lists dishes that evening should hold on to.
 function planUpcoming(options) {
   const recent = (options.recent || []).slice()
   return Array.from({ length: UPCOMING_DAYS }, (_, index) => {
     const date = addDays(options.today, index + 1)
-    const dishes = planMenu({ ...options, today: date, recent })
+    const dishes = planMenu({ ...options, today: date, recent, keep: options.keepFor ? options.keepFor(date) : [] })
     recent.push({ date, dishes })
     return { date, dishes }
   })
