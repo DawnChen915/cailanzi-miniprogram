@@ -50,22 +50,6 @@
   background: linear-gradient(180deg, rgba(14, 28, 18, 0.04) 0%, transparent 58%, rgba(14, 28, 18, 0.24) 100%);
 }
 
-.custom-mark {
-  position: absolute;
-  z-index: 2;
-  left: 20rpx;
-  bottom: 18rpx;
-  min-height: 40rpx;
-  padding: 0 16rpx;
-  border: 1rpx solid rgba(232, 216, 170, 0.65);
-  border-radius: 4rpx;
-  color: #fffaf0;
-  background: rgba(86, 64, 33, 0.72);
-  font-size: 18rpx;
-  line-height: 40rpx;
-  letter-spacing: 3rpx;
-}
-
 .copy {
   min-height: 150rpx;
   padding: 23rpx 96rpx 25rpx 25rpx;

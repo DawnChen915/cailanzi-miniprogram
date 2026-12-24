@@ -40,7 +40,7 @@ node scripts/configure-local.mjs
 
 现有 112 道公共菜谱：荤菜 28、素菜 41、汤 31、主食 6、完整一餐 6，其中 12 道是带营养数据的[轻食](docs/light-meal-recipes.md)。`source` 为 `adapted-from-howtocook` 的菜谱参考并改编自 [Anduin2017/HowToCook](https://github.com/Anduin2017/HowToCook)（Unlicense）。原始做法已按本项目的人数换算和买菜清单字段进行精简整理。`source` 为 `cailanzi-original` 的是按家常做法自己写的。
 
-公共菜谱数据以云数据库 `recipes` 集合为准。`database/recipes.import.json` 已按微信云开发导入要求整理为 JSON Lines 格式（一行一个菜谱对象），首次部署时可直接导入 `recipes` 集合。公共菜谱缺少人工维护的热量时，会根据食材、用量和基础份数展示“约千卡/人”的估算值。家庭成员自建的餐谱保存在 `custom_recipes` 集合，可记录成品图和每人份热量，并只对当前家庭可见；公共菜谱的家庭成品图保存在 `recipe_household_images`，同一家庭共享、不同家庭隔离。
+公共菜谱数据以云数据库 `recipes` 集合为准。`database/recipes.import.json` 已按微信云开发导入要求整理为 JSON Lines 格式（一行一个菜谱对象），首次部署时可直接导入 `recipes` 集合。公共菜谱缺少人工维护的热量时，会根据食材、用量和基础份数展示“约千卡/人”的估算值。公共菜谱的家庭成品图保存在 `recipe_household_images`，同一家庭共享、不同家庭隔离。
 
 ### 给已上线的环境补新菜谱
 
@@ -62,7 +62,7 @@ wx.cloud.callFunction({ name: 'admin', data: { action: 'addMissingRecipes' } }).
 
 - `pages/home/`：今晚菜单，包含换菜、调人数、发给家人、定菜和看做法
 - `pages/table/`：家人从分享卡片打开的点菜页，不需要加入家庭
-- `pages/recipes/`：按类别浏览、按菜名或食材搜索、加到今晚、私房菜
+- `pages/recipes/`：按类别浏览、按菜名或食材搜索、加到今晚
 - `pages/shopping/`：今晚的买菜清单，调料折叠为“家里应该有”
 - `pages/profile/`：云同步状态、本地缓存说明、备案号、版本号和数据清空入口
 - `pages/pantry/`：可选的食材库存，从“我的”进入，不影响配菜
@@ -89,7 +89,7 @@ wx.cloud.callFunction({ name: 'admin', data: { action: 'addMissingRecipes' } }).
 - 同一家庭每天只有一桌菜，成员看到的是同一份。家庭成员在菜谱里点“想吃”，也会出现在今晚菜单里。
 - 定菜后生成买菜清单；之后换菜或改人数，清单会跟着更新，已勾选、已买好和手动添加的项目会保留。
 - 清单可以生成图片保存到相册，超过 24 项时自动分页；首次使用需要用户授予相册写入权限。
-- 私房菜由家庭成员自建，可上传成品图、填写食材与步骤，同样参与配菜和清单。图片会以 60% 质量再次压缩，仍超过 5MB 时阻止上传。公共菜谱也可以上传自己家的成品图，只有本家庭可见。
+- 公共菜谱可以上传自己家的成品图，只有本家庭可见。图片会以 60% 质量再次压缩，仍超过 5MB 时阻止上传。
 
 ## 食材库存（可选）
 
@@ -105,7 +105,7 @@ wx.cloud.callFunction({ name: 'admin', data: { action: 'addMissingRecipes' } }).
 
 - `users`：微信用户档案、账号状态和角色；文档 ID 使用用户 OpenID
 - `recipes`：公开菜谱，通过 `database/recipes.import.json` 导入；小程序启动后由 `kitchen/bootstrap` 查询已发布菜谱
-- `custom_recipes`：家庭自建私房菜，包含成品图云文件 ID、每人份热量、食材和步骤，仅通过云函数按家庭 ID 读写
+- `custom_recipes`：以前的私房菜。2.2.0 起不再提供这个功能，只有还没更新的 2.1.0 会读写，集合和数据先保留
 - `recipe_household_images`：公共菜谱的家庭成品图覆盖记录，按家庭 ID 和公共菜谱 ID 隔离
 - `households`：家庭厨房主体，包含名称、所有者和成员数
 - `household_members`：成员关系；文档 ID 使用成员 OpenID，当前一名用户只加入一个家庭

@@ -1,4 +1,4 @@
-const { store, units } = require('../../services/kitchen-store')
+const { store } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
 const { preferenceStore } = require('../../services/preference-store')
 const { householdStore } = require('../../services/household-store')
@@ -33,20 +33,6 @@ function nutritionView({ nutrition, dishKind }) {
 
 function decorateRecipe(recipe) {
   return recipe ? { ...withCover(recipe), calorieText: recipeCalorieText(recipe), nutritionView: nutritionView(recipe) } : null
-}
-
-function emptyCustomForm() {
-  return {
-    id: '',
-    name: '',
-    time: '30',
-    calories: '',
-    base: '2',
-    imageFileId: '',
-    imagePreview: '',
-    ingredients: [{ name: '', amount: '', unit: '克' }],
-    steps: [{ text: '' }],
-  }
 }
 
 // Opens the system album/camera picker and returns one compressed image path.
@@ -131,11 +117,6 @@ Page({
     activeRecipe: null,
     activeImageSource: '',
     wishUpdating: false,
-    customModalOpen: false,
-    customForm: emptyCustomForm(),
-    customImagePath: '',
-    customSaving: false,
-    unitOptions: units,
     publicImageUploading: false,
   },
 
@@ -242,7 +223,7 @@ Page({
 
   closeModal() {
     this.setData({ modalOpen: false, activeRecipe: null, activeImageSource: '' })
-    if (!this.data.customModalOpen) this.setTabBarHidden(false)
+    this.setTabBarHidden(false)
   },
   setTabBarHidden(hidden) {
     if (typeof this.getTabBar !== 'function') return
@@ -255,100 +236,9 @@ Page({
     this.setData({ activeImageSource: this.data.activeImageSource !== catalogImage ? catalogImage : '' })
   },
 
-  async openCustomRecipe() {
-    if (!await authStore.requirePermission('kitchen:write')) return
-    this.setTabBarHidden(true)
-    this.setData({ customModalOpen: true, customForm: emptyCustomForm(), customImagePath: '' })
-  },
-
-  async editCustomRecipe() {
-    if (!await authStore.requirePermission('kitchen:write')) return
-    const recipe = this.data.activeRecipe
-    if (!recipe || !recipe.custom) return
-    const ingredients = (recipe.ingredients || []).map((item) => ({ name: item[1], amount: String(item[3]), unit: item[4] }))
-    const steps = (recipe.steps || []).map((text) => ({ text }))
-    this.setData({
-      modalOpen: false,
-      activeRecipe: null,
-      customModalOpen: true,
-      customImagePath: '',
-      customForm: {
-        id: recipe.id,
-        name: recipe.name,
-        time: String(recipe.time || 30),
-        calories: recipe.calories && !recipe.caloriesEstimated ? String(recipe.calories) : '',
-        base: String(recipe.base || 2),
-        imageFileId: recipe.imageFileId || '',
-        imagePreview: recipe.imageSource || recipe.catalogImageSource || '',
-        ingredients: ingredients.length ? ingredients : [{ name: '', amount: '', unit: '克' }],
-        steps: steps.length ? steps : [{ text: '' }],
-      },
-    })
-  },
-
-  closeCustomModal() {
-    if (this.data.customSaving) return
-    this.setData({ customModalOpen: false, customForm: emptyCustomForm(), customImagePath: '' })
-    this.setTabBarHidden(false)
-  },
-
-  inputCustomForm(event) {
-    const field = event.currentTarget.dataset.field
-    this.setData({ [`customForm.${field}`]: event.detail.value })
-  },
-
-  inputCustomIngredient(event) {
-    const { index, field } = event.currentTarget.dataset
-    this.setData({ [`customForm.ingredients[${index}].${field}`]: event.detail.value })
-  },
-
-  pickCustomIngredientUnit(event) {
-    const index = Number(event.currentTarget.dataset.index)
-    const unit = units[Number(event.detail.value)]
-    if (unit) this.setData({ [`customForm.ingredients[${index}].unit`]: unit })
-  },
-
-  addCustomIngredient() {
-    this.setData({ 'customForm.ingredients': this.data.customForm.ingredients.concat({ name: '', amount: '', unit: '克' }) })
-  },
-
-  removeCustomIngredient(event) {
-    const index = Number(event.currentTarget.dataset.index)
-    const ingredients = this.data.customForm.ingredients.slice()
-    if (ingredients.length === 1) ingredients[0] = { name: '', amount: '', unit: '克' }
-    else ingredients.splice(index, 1)
-    this.setData({ 'customForm.ingredients': ingredients })
-  },
-
-  inputCustomStep(event) {
-    const index = Number(event.currentTarget.dataset.index)
-    this.setData({ [`customForm.steps[${index}].text`]: event.detail.value })
-  },
-
-  addCustomStep() {
-    this.setData({ 'customForm.steps': this.data.customForm.steps.concat({ text: '' }) })
-  },
-
-  removeCustomStep(event) {
-    const index = Number(event.currentTarget.dataset.index)
-    const steps = this.data.customForm.steps.slice()
-    if (steps.length === 1) steps[0] = { text: '' }
-    else steps.splice(index, 1)
-    this.setData({ 'customForm.steps': steps })
-  },
-
-  async chooseCustomImage() {
-    try {
-      const filePath = await prepareRecipeImage(await chooseRecipeImage())
-      if (filePath) this.setData({ customImagePath: filePath, 'customForm.imagePreview': filePath })
-    } catch (error) {
-      if (!/cancel/i.test(error && error.errMsg || '')) wx.showToast({ title: error.message || '图片选择失败', icon: 'none' })
-    }
-  },
-
   async changeHouseholdRecipeImage() {
     const recipe = this.data.activeRecipe
-    if (!recipe || recipe.custom || this.data.publicImageUploading || !await authStore.requirePermission('kitchen:write')) return
+    if (!recipe || this.data.publicImageUploading || !await authStore.requirePermission('kitchen:write')) return
     let uploadedFileId = ''
     this.setData({ publicImageUploading: true })
     try {
@@ -369,7 +259,7 @@ Page({
 
   deleteHouseholdRecipeImage() {
     const recipe = this.data.activeRecipe
-    if (!recipe || recipe.custom || !recipe.hasHouseholdImage) return
+    if (!recipe || !recipe.hasHouseholdImage) return
     wx.showModal({
       title: '移除家庭图片',
       content: '移除后，家庭成员将恢复看到公共菜谱的默认图片或文字封面。',
@@ -381,52 +271,6 @@ Page({
           wx.showToast({ title: '家庭图片已移除', icon: 'success' })
         } catch (error) {
           wx.showToast({ title: error.message || '移除失败', icon: 'none' })
-        }
-      },
-    })
-  },
-
-  removeCustomImage() {
-    this.setData({ customImagePath: '', 'customForm.imageFileId': '', 'customForm.imagePreview': '' })
-  },
-
-  async saveCustomRecipe() {
-    if (this.data.customSaving || !await authStore.requirePermission('kitchen:write')) return
-    const editing = Boolean(this.data.customForm.id)
-    this.setData({ customSaving: true })
-    let uploadedFileId = ''
-    try {
-      const imageFileId = this.data.customImagePath
-        ? (uploadedFileId = await uploadRecipeImage(this.data.customImagePath))
-        : this.data.customForm.imageFileId
-      await store.saveCustomRecipe(this.data.customForm, imageFileId)
-      this.setData({ customModalOpen: false, customForm: emptyCustomForm(), customImagePath: '' })
-      this.setTabBarHidden(false)
-      wx.showToast({ title: editing ? '餐谱已更新' : '餐谱已保存', icon: 'success' })
-    } catch (error) {
-      if (uploadedFileId && wx.cloud && wx.cloud.deleteFile) wx.cloud.deleteFile({ fileList: [uploadedFileId], fail: () => {} })
-      wx.showToast({ title: error.message || '保存失败', icon: 'none' })
-    } finally {
-      this.setData({ customSaving: false })
-    }
-  },
-
-  deleteCustomRecipe() {
-    const recipe = this.data.activeRecipe
-    if (!recipe || !recipe.custom) return
-    wx.showModal({
-      title: '删除自定义餐谱',
-      content: `确定删除“${recipe.name}”吗？删除后家庭成员也无法再看到。`,
-      confirmText: '删除',
-      confirmColor: '#b44134',
-      success: async ({ confirm }) => {
-        if (!confirm || !await authStore.requirePermission('kitchen:write')) return
-        try {
-          await store.deleteCustomRecipe(recipe.id)
-          this.closeModal()
-          wx.showToast({ title: '餐谱已删除', icon: 'success' })
-        } catch (error) {
-          wx.showToast({ title: error.message || '删除失败', icon: 'none' })
         }
       },
     })

@@ -18,6 +18,8 @@ const VALID_STATUSES = ['pending', 'confirmed', 'shopping', 'completed', 'cancel
 const RECIPE_COVER_KEYS = ['chicken', 'pork', 'beef', 'seafood', 'egg', 'tofu', 'leafy', 'roots', 'soup', 'noodles', 'rice', 'dumpling']
 const RECIPE_COVER_VERSION = 'v1'
 const RECIPE_COVER_V2_VERSION = 'v2'
+// The storage API accepts at most 50 files per getTempFileURL or deleteFile call.
+const CLOUD_FILES_PER_CALL = 50
 // A byte-for-byte copy of database/recipes.import.json, because a cloud function can only read its own directory.
 const RECIPE_CATALOG_FILE = path.join(__dirname, 'recipes.jsonl')
 
@@ -165,18 +167,22 @@ async function updateRecipeCoverStates(states) {
 }
 
 async function verifyCloudFiles(fileIds) {
-  const result = await cloud.getTempFileURL({ fileList: fileIds })
-  const files = result && Array.isArray(result.fileList) ? result.fileList : []
-  const failed = files.filter((item) => !item.tempFileURL || (item.status !== undefined && Number(item.status) !== 0))
-  if (files.length !== fileIds.length || failed.length) throw new Error(`云端封面验证失败：${failed.length || fileIds.length - files.length} 个文件不可访问`)
+  let accessible = 0
+  for (let index = 0; index < fileIds.length; index += CLOUD_FILES_PER_CALL) {
+    const result = await cloud.getTempFileURL({ fileList: fileIds.slice(index, index + CLOUD_FILES_PER_CALL) })
+    const files = result && Array.isArray(result.fileList) ? result.fileList : []
+    accessible += files.filter((item) => item.tempFileURL && (item.status === undefined || Number(item.status) === 0)).length
+  }
+  if (accessible !== fileIds.length) throw new Error(`云端封面验证失败：${fileIds.length - accessible} 个文件不可访问`)
 }
 
 async function removeUploadedRecipeCovers(uploaded, protectedFileIds = []) {
   const protectedSet = new Set(protectedFileIds.filter(Boolean))
   const fileList = uploaded.map((item) => item.fileId).filter((fileId) => fileId && !protectedSet.has(fileId))
-  if (!fileList.length) return
   try {
-    await cloud.deleteFile({ fileList })
+    for (let index = 0; index < fileList.length; index += CLOUD_FILES_PER_CALL) {
+      await cloud.deleteFile({ fileList: fileList.slice(index, index + CLOUD_FILES_PER_CALL) })
+    }
   } catch (error) {
     console.warn('清理未启用的 AI 菜谱封面失败', error)
   }

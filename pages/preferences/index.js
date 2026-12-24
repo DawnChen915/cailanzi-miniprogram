@@ -43,7 +43,7 @@ Page({
       exclusions: exclusionNames.map((name) => ({ name, selected: excluded.includes(name) })),
       preferredMaxTime: preference.preferredMaxTime,
       preferredTimeIndex: Math.max(0, timeOptions.indexOf(Number(preference.preferredMaxTime))),
-      favoriteCount: (preference.favoriteIds || []).length,
+      favoriteCount: (preference.favoriteIds || []).filter((id) => store.findRecipe(id)).length,
       hiddenRecipes,
       familyText: (preference.familyExcludedIngredients || []).join('、'),
     })

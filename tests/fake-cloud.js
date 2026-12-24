@@ -7,6 +7,11 @@ const EXISTING_COLLECTIONS = ['users', 'households', 'household_members', 'house
 
 const SERVER_DATE = Symbol('serverDate')
 
+// WeChat documents at most 50 files per call for both getTempFileURL and deleteFile.
+function checkFileCount(fileList) {
+  if (fileList.length > 50) throw new Error(`fileList exceeds 50 files: ${fileList.length}`)
+}
+
 class Increment { constructor(by) { this.by = by } }
 
 class Condition {
@@ -61,9 +66,9 @@ class FakeCloud {
         ocr: { printedText: async () => ({ items: this.receiptLines.map((text) => ({ text })) }) },
         subscribeMessage: { send: async (message) => { if (this.sendError) throw this.sendError; this.messages.push(clone(message)) } },
       },
-      deleteFile: async ({ fileList }) => { fileList.forEach((fileID) => this.files.delete(fileID)); return {} },
+      deleteFile: async ({ fileList }) => { checkFileCount(fileList); fileList.forEach((fileID) => this.files.delete(fileID)); return {} },
       downloadFile: async ({ fileID }) => ({ fileContent: this.files.get(fileID) }),
-      getTempFileURL: async ({ fileList }) => ({ fileList: fileList.map((fileID) => ({ fileID, status: 0, tempFileURL: `https://files.test/${fileID.slice(8)}` })) }),
+      getTempFileURL: async ({ fileList }) => { checkFileCount(fileList); return { fileList: fileList.map((fileID) => ({ fileID, status: 0, tempFileURL: `https://files.test/${fileID.slice(8)}` })) } },
       uploadFile: async ({ cloudPath, fileContent }) => {
         fileContent.destroy()
         return { fileID: `cloud://test/${cloudPath}` }

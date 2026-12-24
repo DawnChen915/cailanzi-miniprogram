@@ -805,6 +805,7 @@ function isLegacyRecipeImage(fileId) {
   return Boolean(fileName && !fileName.includes('/') && !fileName.includes('..') && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,180}$/.test(fileName))
 }
 
+// Private recipes are closed since 2.2.0. Listing, saving and deleting them stays only for phones still on 2.1.0.
 // Validates a household recipe before it is written; imageFileId has already passed cloud-file checks.
 function sanitizeCustomRecipe(payload = {}, imageFileId = '') {
   const name = safeText(payload.name, '', 30)

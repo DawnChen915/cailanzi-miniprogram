@@ -4,7 +4,6 @@
       <image wx:if="{{imageSource}}" class="recipe-photo" src="{{imageSource}}" mode="aspectFill" lazy-load binderror="handleImageError" />
       <image wx:else class="recipe-photo" src="{{recipe.coverPath}}" mode="aspectFill" lazy-load />
       <view class="media-shade"></view>
-      <text wx:if="{{recipe.custom}}" class="custom-mark">私房菜</text>
     </view>
     <view class="copy">
       <view class="dish-heading"><text class="name">{{recipe.name}}</text><text class="slot-label">{{recipe.slotLabel}}</text></view>

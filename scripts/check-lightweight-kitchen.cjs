@@ -130,8 +130,7 @@ const publicRecipe = {
   ],
   steps: ['烹饪'],
 }
-const privateRecipe = { ...publicRecipe, id: 'private-1', name: '我家的鸡蛋豆腐', custom: true }
-store.recipes = [publicRecipe, privateRecipe]
+store.recipes = [publicRecipe]
 assert.strictEqual(store.resolveIngredientId('未映射鲜菜', 'vegetable'), 'custom:未映射鲜菜:count:个', '轻库存不保存单位时自定义食材ID必须保持稳定')
 const customIdStore = new __test__.KitchenStore()
 customIdStore.recipes = [publicRecipe]
@@ -160,8 +159,6 @@ store.state = {
 store.localBaseline = JSON.parse(JSON.stringify(store.state))
 
 assert.deepStrictEqual(store.pantryView('all').pantry.map((item) => item.id), ['egg-row'], '历史调味品应隐藏但不删除')
-assert.deepStrictEqual(store.recipesView('all', '', 'public').recipes.map((item) => item.id), ['public-1'], '精选菜谱不能混入私房菜')
-assert.deepStrictEqual(store.recipesView('all', '', 'private').recipes.map((item) => item.id), ['private-1'], '私房菜类型应保持家庭菜谱隔离')
 assert.strictEqual(store.recipesView('all', '', 'public').recipes[0].ready, false, '缺少主要食材时不能标记为能做')
 
 store.state.pantry.push({ id: 'tofu-overdue', ingredientId: 'tofu', name: '豆腐', category: 'other', quantity: 0, unit: '盒', recommendedUseBy: '2020-01-01', storageMethod: 'fridge' })
@@ -204,10 +201,6 @@ assert.strictEqual(pantryBatchStore.pantryView('all').pantry[0].amountText, '2.5
 assert.throws(() => pantryBatchStore.savePantry({ name: '饼干', quantity: 3, unit: '盒', category: 'snack', storageMethod: 'room', stockedAt: '2026-08-30' }), /已有一条入库记录|已入库/, '同一种食材同一天仍应避免重复入库')
 assert.strictEqual(cloudKitchen.pantryContainsBatch(pantryBatchStore.state.pantry, { ingredientId: 'custom:饼干:count:个', name: '饼干' }, '2026-08-29'), true, '云端应识别同日期同食材批次')
 assert.strictEqual(cloudKitchen.pantryContainsBatch(pantryBatchStore.state.pantry, { ingredientId: 'custom:饼干:count:个', name: '饼干' }, '2026-08-31'), false, '云端不应把不同日期视为同一批次')
-
-preferenceStore.data.hiddenIds = ['private-1']
-assert.deepStrictEqual(store.recipesView('all', '', 'private').recipes.map((item) => item.id), ['private-1'], '私房菜即使曾被减少推荐也必须保持可管理')
-preferenceStore.data.hiddenIds = []
 
 store.generateShopping()
 assert.deepStrictEqual(store.state.shopping.map((item) => item.name).sort(), ['豆腐', '辣椒'], '生成清单只复制缺少的主要食材，并保留手工项')
@@ -294,7 +287,7 @@ appConfig.pages.forEach((pagePath) => {
 })
 const flowCopy = ['pages/home/index.wxml', 'pages/pantry/index.wxml', 'pages/recipes/index.wxml', 'pages/shopping/index.wxml'].map((file) => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8')).join('\n')
 ;['待补货', '确认扣减', '完成做菜', '库存预警值'].forEach((legacyCopy) => assert(!flowCopy.includes(legacyCopy), `主流程仍残留旧文案：${legacyCopy}`))
-assert(!flowCopy.includes('餐谱'), '主流程应统一使用“菜谱/私房菜”术语')
+assert(!flowCopy.includes('餐谱'), '主流程应统一使用“菜谱”')
 const readme = fs.readFileSync(path.resolve(__dirname, '../README.md'), 'utf8')
 ;['做菜扣减', '撤销扣减', '库存快捷加减', '同步采购清单', '采购清单按数量扣减'].forEach((legacyCopy) => assert(!readme.includes(legacyCopy), `README仍残留旧流程：${legacyCopy}`))
 const pantryPageScript = fs.readFileSync(path.resolve(__dirname, '../pages/pantry/index.js'), 'utf8')

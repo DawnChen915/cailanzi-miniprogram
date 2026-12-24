@@ -16,7 +16,6 @@ const members = db.collection('household_members')
 const users = db.collection('users')
 const admins = db.collection('admins')
 const recipeCollection = db.collection('recipes')
-const customRecipeCollection = db.collection('custom_recipes')
 const reminderSends = db.collection('reminder_sends')
 
 const MAX_DISHES = 12
@@ -173,13 +172,10 @@ async function getTonight(openId) {
   }
 }
 
-async function readRecipes(ids, householdId) {
+async function readRecipes(ids) {
   if (!ids.length) return []
-  const [published, custom] = await Promise.all([
-    readList(recipeCollection.where({ _id: command.in(ids), published: true }).limit(PAGE_SIZE)),
-    readList(customRecipeCollection.where({ _id: command.in(ids), householdId }).limit(PAGE_SIZE)),
-  ])
-  const byId = new Map(published.concat(custom).map((recipe) => [recipe._id, recipe]))
+  const published = await readList(recipeCollection.where({ _id: command.in(ids), published: true }).limit(PAGE_SIZE))
+  const byId = new Map(published.map((recipe) => [recipe._id, recipe]))
   return ids.map((id) => byId.get(id)).filter(Boolean)
 }
 
@@ -212,7 +208,7 @@ async function saveTonight(openId, payload = {}) {
   if (payload.date !== date) throw new Error('已经是新的一天，请刷新菜单')
   const requested = safeIds(payload.dishes, MAX_DISHES)
   const requestedCandidates = safeIds(requested.concat(safeIds(payload.candidates, MAX_CANDIDATES)), MAX_CANDIDATES)
-  const recipes = await readRecipes(requestedCandidates, householdId)
+  const recipes = await readRecipes(requestedCandidates)
   const known = new Set(recipes.map((recipe) => recipe._id))
   const dishes = requested.filter((id) => known.has(id))
   if (!dishes.length) throw new Error('今晚还没有选菜')
@@ -273,7 +269,7 @@ async function openTable(openId, token) {
     readDocument(users, table.hostOpenId),
     readDocument(households, table.householdId),
     householdIdFor(openId),
-    readRecipes(view.candidates, table.householdId),
+    readRecipes(view.candidates),
     readDocument(votes, voteIdFor(table._id, openId)),
   ])
   return {

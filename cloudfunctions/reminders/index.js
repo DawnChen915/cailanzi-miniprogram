@@ -17,7 +17,6 @@ const sends = db.collection('reminder_sends')
 const users = db.collection('users')
 const dinnerTables = db.collection('dinner_tables')
 const recipes = db.collection('recipes')
-const customRecipes = db.collection('custom_recipes')
 
 const DEFAULT_DINNER_TIME = '16:00'
 // A late “what's for dinner” is useless, so a reminder that cannot be sent within this time is dropped.
@@ -289,11 +288,8 @@ async function dinnerNames(householdId, today) {
   const prepared = tables.map((table) => (table.upcoming || []).find((item) => item.date === today)).find(Boolean)
   const ids = tonight ? tonight.dishes : prepared ? prepared.dishes : []
   if (!ids.length) return { skipped: 'no-menu' }
-  const [published, custom] = await Promise.all([
-    recipes.where({ _id: command.in(ids), published: true }).limit(100).get(),
-    customRecipes.where({ _id: command.in(ids), householdId }).limit(100).get(),
-  ])
-  const byId = new Map(published.data.concat(custom.data).map((recipe) => [recipe._id, safeText(recipe.name, '', 30)]))
+  const published = await recipes.where({ _id: command.in(ids), published: true }).limit(100).get()
+  const byId = new Map(published.data.map((recipe) => [recipe._id, safeText(recipe.name, '', 30)]))
   const names = ids.map((id) => byId.get(id)).filter(Boolean)
   return names.length ? { names } : { skipped: 'no-menu' }
 }

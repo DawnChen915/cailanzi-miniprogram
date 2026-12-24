@@ -443,6 +443,9 @@ function recipeMatchesQuery(recipe, query) {
   return matches(recipe.name) || (recipe.ingredients || []).some((item) => matches(item[1]))
 }
 
+// The cloud still lists a family's private recipes for phones on 2.1.0; this version no longer offers them.
+function withoutPrivateRecipes(recipes) { return recipes.filter((recipe) => !recipe.custom) }
+
 class KitchenStore {
   constructor() {
     this.initialized = false
@@ -477,7 +480,7 @@ class KitchenStore {
     this.localDirty = Boolean(wx.getStorageSync(DIRTY_KEY))
     wx.setStorageSync(STORE_KEY, this.state)
     const cachedRecipes = wx.getStorageSync(RECIPES_KEY)
-    if (Array.isArray(cachedRecipes)) this.recipes = cachedRecipes
+    if (Array.isArray(cachedRecipes)) this.recipes = withoutPrivateRecipes(cachedRecipes)
     this.emit()
     this.loadCloudData()
   }
@@ -542,7 +545,7 @@ class KitchenStore {
       let writes = this.cloudWrites
       const data = await callCloud('kitchen', 'bootstrap', { initialState: this.state })
       if (Array.isArray(data.recipes) && data.recipes.length) {
-        this.recipes = data.recipes
+        this.recipes = withoutPrivateRecipes(data.recipes)
         wx.setStorageSync(RECIPES_KEY, this.recipes)
       }
       if (data.householdId && this.householdId && data.householdId !== this.householdId) {
@@ -1034,61 +1037,6 @@ class KitchenStore {
   setServings(servings) {
     this.state.servings = servings
     this.persist()
-  }
-
-  // Validates the row-based custom-recipe editor and resolves every ingredient to matching metadata.
-  parseCustomRecipeIngredients(input) {
-    const rows = Array.isArray(input) ? input.filter((item) => String(item && item.name || '').trim() || String(item && item.amount || '').trim()) : []
-    if (!rows.length) throw new Error('请至少填写一种食材')
-    return rows.map((item, index) => {
-      const name = String(item && item.name || '').trim().slice(0, 30)
-      const amount = Number(item && item.amount)
-      const unit = item && item.unit
-      if (!name) throw new Error(`请填写第 ${index + 1} 种食材名称`)
-      if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) throw new Error(`请填写第 ${index + 1} 种食材的有效用量`)
-      if (!units.includes(unit)) throw new Error(`请选择第 ${index + 1} 种食材的单位`)
-      const defaults = this.suggestPantryDefaults(name)
-      const category = defaults && defaults.category || categoryFromIngredientName(name) || 'other'
-      return [this.resolveIngredientId(name, category, unit), name, category, amount, unit]
-    })
-  }
-
-  // Saves a household-only recipe and refreshes the in-memory catalog without reloading the page.
-  async saveCustomRecipe(form, imageFileId = '') {
-    const name = String(form && form.name || '').trim().slice(0, 30)
-    const time = Number(form && form.time)
-    const base = Number(form && form.base)
-    const calorieText = String(form && form.calories || '').trim()
-    const calories = calorieText ? Number(calorieText) : 0
-    if (!name) throw new Error('请填写私房菜名称')
-    if (!Number.isFinite(time) || time < 1 || time > 600) throw new Error('做菜时间请填写 1 到 600 分钟')
-    if (!Number.isFinite(base) || base < 1 || base > 20) throw new Error('份数请填写 1 到 20 人')
-    if (!Number.isFinite(calories) || calories < 0 || calories > 5000) throw new Error('热量请填写 0 到 5000 千卡')
-    const steps = Array.isArray(form && form.steps) ? form.steps.map((item) => String(item && item.text || '').trim()).filter(Boolean) : []
-    if (!steps.length) throw new Error('请至少填写一个做法步骤')
-    const payload = {
-      id: String(form && form.id || ''),
-      name,
-      time,
-      base,
-      calories,
-      imageFileId: String(imageFileId || ''),
-      ingredients: this.parseCustomRecipeIngredients(form && form.ingredients),
-      steps,
-    }
-    const saved = await callCloud('kitchen', 'saveCustomRecipe', { payload })
-    const index = this.recipes.findIndex((recipe) => recipe.id === saved.id)
-    if (index >= 0) this.recipes.splice(index, 1, saved)
-    else this.recipes.unshift(saved)
-    this.emit()
-    return saved
-  }
-
-  // Removes a household custom recipe; the dinner store drops it from tonight's menu when recipes change.
-  async deleteCustomRecipe(id) {
-    await callCloud('kitchen', 'deleteCustomRecipe', { id })
-    this.recipes = this.recipes.filter((recipe) => recipe.id !== id)
-    this.emit()
   }
 
   // Applies a family-visible image override to a public recipe in the local catalog after cloud authorization.

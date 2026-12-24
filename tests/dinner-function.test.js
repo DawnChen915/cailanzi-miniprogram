@@ -27,7 +27,7 @@ function createCloud(extra = {}) {
     family_activities: [],
     admins: [{ _id: 'host', enabled: true }],
     recipes: loadRecipes(),
-    custom_recipes: [{ _id: 'custom_1', householdId: 'home', name: '妈妈的狮子头', time: 50, ingredients: [] }, { _id: 'custom_2', householdId: 'other-home', name: '别家私房菜', ingredients: [] }],
+    custom_recipes: [{ _id: 'custom_1', householdId: 'home', name: '妈妈的狮子头', time: 50, ingredients: [] }],
     ...extra,
   })
 }
@@ -124,12 +124,12 @@ test('两位家人各自分享，两个链接都有效', async () => {
   assert.equal(cloud.rows('dinner_tables').length, 1)
 })
 
-test('不能把别人家的私房菜放进自己的菜单，日期不对不能保存', async () => {
+test('以前的私房菜和不存在的菜不能放进菜单，日期不对不能保存', async () => {
   const cloud = createCloud()
   const save = (payload) => cloud.call('host', 'dinner', { action: 'saveTonight', payload: { date: dateKey(), servings: 2, status: 'open', ...payload } })
-  const table = await ok(save({ dishes: ['custom_1', 'custom_2', 'braised-pork'] }))
-  assert.deepEqual(table.dishes, ['custom_1', 'braised-pork'])
-  await fails(save({ dishes: ['custom_2'] }), /还没有选菜/)
+  const table = await ok(save({ dishes: ['custom_1', 'no-such-dish', 'braised-pork'] }))
+  assert.deepEqual(table.dishes, ['braised-pork'])
+  await fails(save({ dishes: ['custom_1'] }), /还没有选菜/)
   await fails(save({ dishes: MENU, date: dateKey(-1) }), /新的一天/)
   await fails(save({ dishes: MENU, householdId: 'other-home' }), /家庭厨房已切换/)
   await fails(cloud.call('stranger', 'dinner', { action: 'saveTonight', payload: { date: dateKey(), dishes: MENU } }), /登录/)

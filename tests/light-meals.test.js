@@ -200,3 +200,29 @@ test('线上已有 100 道菜时，补菜谱再发布封面，112 道都有专�
   assert.deepEqual([data.uploaded, data.recipesUpdated], [112, 112])
   cloud.rows('recipes').forEach((recipe) => assert.equal(recipe.imageFileId, `cloud://test/recipe-covers/v2/${recipe._id}.webp`))
 })
+
+test('有一张封面读不到就全部换回原来的；发布后也能整批换回去并删掉新图', async () => {
+  const cloud = createProductionCloud({ admins: [{ _id: 'boss', enabled: true }] })
+  const covers = () => cloud.rows('recipes').map((recipe) => recipe.imageFileId || '')
+  const before = covers()
+  const { getTempFileURL, deleteFile } = cloud.sdk
+  const deleted = []
+  cloud.sdk.deleteFile = async (request) => { const result = await deleteFile(request); deleted.push(...request.fileList); return result }
+  // The unreadable picture is the last one, so it is only noticed when every batch gets checked.
+  cloud.sdk.getTempFileURL = async (request) => {
+    const { fileList } = await getTempFileURL(request)
+    return { fileList: request.fileList.length < 50 ? fileList.map((item, index) => (index === fileList.length - 1 ? { ...item, status: 1, tempFileURL: '' } : item)) : fileList }
+  }
+  assert.match((await cloud.call('boss', 'admin', { action: 'seedRecipeCoversV2' })).message, /1 个文件不可访问/)
+  assert.deepEqual(covers(), before)
+  assert.equal(cloud.rows('recipe_cover_runs')[0].status, 'failed_rolled_back')
+  assert.equal(new Set(deleted).size, 112)
+
+  cloud.sdk.getTempFileURL = getTempFileURL
+  deleted.length = 0
+  const { success, data, message } = await cloud.call('boss', 'admin', { action: 'seedRecipeCoversV2' })
+  assert.ok(success, message)
+  assert.equal((await cloud.call('boss', 'admin', { action: 'rollbackRecipeCoversV2', runId: data.runId })).data.restored, 112)
+  assert.deepEqual(covers(), before)
+  assert.equal(new Set(deleted).size, 112)
+})
