@@ -7,7 +7,6 @@
     "pages/table/index",
     "pages/pantry/index",
     "pages/expenses/index",
-    "pages/family/index",
     "pages/reminders/index",
     "pages/preferences/index"
   ],

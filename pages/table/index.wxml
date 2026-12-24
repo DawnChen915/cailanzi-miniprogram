@@ -2,7 +2,7 @@
   <view class="table-hero" style="padding-top: {{headerPaddingTop}}px;">
     <image class="table-hero-bg" src="/assets/backgrounds/recipes-header.jpg" mode="aspectFill" />
     <view class="table-hero-content">
-      <text class="hero-host">{{table ? table.hostName + (table.isHost ? '（我）' : '') + ' · ' + table.servings + ' 人吃' : '买菜好难'}}</text>
+      <text class="hero-host">{{table ? (table.isHost ? '我发的' : '家人发来的') + ' · ' + table.servings + ' 人吃' : '买菜好难'}}</text>
       <text class="title">{{errorText ? '这桌菜打不开' : mode === 'decided' ? '今晚就吃这些' : mode === 'expired' ? '这桌已经吃过啦' : '今晚想吃哪道？'}}</text>
       <text class="subtitle">{{errorText ? '再试一次，或者让家人重新发' : mode === 'decided' ? '菜已经定好了，等着开饭吧' : mode === 'expired' ? '每天都会有新的一桌' : table && table.isHost ? '家人点开看到的就是这一页' : '点一下想吃的，可以选好几道'}}</text>
     </view>
@@ -39,7 +39,6 @@
   </view>
 
   <view wx:if="{{mode === 'vote' && !loading && !errorText}}" class="submit-bar">
-    <input class="nickname" type="nickname" maxlength="20" value="{{nickname}}" placeholder="你是谁？" bindinput="inputNickname" bindblur="inputNickname" />
-    <view class="primary-control {{changed ? '' : 'idle'}}" bindtap="submit">{{submitting ? '正在发送' : changed ? (selectedCount ? '选好了（' + selectedCount + ' 道）' : '都不选了') : selectedCount ? '已告诉' + table.hostName : '点一道想吃的'}}</view>
+    <view class="primary-control {{changed ? '' : 'idle'}}" bindtap="submit">{{submitting ? '正在发送' : changed ? (selectedCount ? '选好了（' + selectedCount + ' 道）' : '都不选了') : selectedCount ? '已告诉家人' : '点一道想吃的'}}</view>
   </view>
 </view>

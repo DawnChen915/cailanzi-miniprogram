@@ -2,20 +2,9 @@
   <view class="profile-hero" style="padding-top: {{headerPaddingTop}}px;">
     <image class="profile-hero-bg" src="/assets/backgrounds/profile-header.jpg" mode="aspectFill" />
     <view class="profile-head">
-      <button class="avatar-button" aria-label="编辑头像" open-type="chooseAvatar" bindchooseavatar="chooseAvatar">
-        <image wx:if="{{draftAvatarUrl}}" class="avatar-image" src="{{draftAvatarUrl}}" mode="aspectFill" />
-        <text wx:else class="avatar-fallback">{{avatarText}}</text>
-        <view class="avatar-edit"><image src="/assets/icons/edit.svg" mode="aspectFit" /></view>
-      </button>
-      <view class="profile-copy">
-        <input class="profile-name" type="nickname" maxlength="20" value="{{draftNickname}}" placeholder="填写你的昵称" bindinput="inputNickname" bindblur="finishNicknameEdit" />
-        <view class="role-line"><text class="role-badge {{user.role === 'admin' ? 'admin' : ''}}">{{user.roleLabel || '微信用户'}}</text><text class="role-copy">{{roleDescription}}</text></view>
-      </view>
+      <text class="profile-title">我的</text>
+      <view class="role-line"><text wx:if="{{user.role === 'admin'}}" class="role-badge">{{user.roleLabel}}</text><text class="role-copy">{{roleDescription}}</text></view>
     </view>
-  </view>
-
-  <view class="surface family-card" bindtap="goFamily" hover-class="setting-hover">
-    <view class="family-card-icon"><image src="/assets/icons/family.svg" mode="aspectFit" /></view><view class="family-card-copy"><text class="setting-title">{{householdTitle}}</text><text class="setting-copy">{{householdDetail}}</text></view><image class="chevron-icon" src="/assets/icons/chevron-right.svg" mode="aspectFit" />
   </view>
 
   <view class="surface settings-card">

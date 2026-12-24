@@ -121,25 +121,21 @@ test('停用的账号只能看到自己被停用，不能再写入、上传或�
   }
 })
 
-test('换头像：先领凭证再上传；旧头像不受影响，别人的和伪造的地址不认', async (t) => {
+test('线上的 2.1.0 换头像：先领凭证再上传；旧头像不受影响，别人的和伪造的地址不认', async (t) => {
   freeze(t)
   const old = 'cloud://test/avatars/1700000000000-abc.jpeg'
   const cloud = createProductionCloud({ users: [{ _id: 'host', status: 'active', role: 'user', nickname: '小林', avatarFileId: old }] })
-  const phone = new Phone(cloud, 'host')
-  const { authStore } = phone.load('services/auth-store.js')
-  await authStore.init()
-  assert.equal((await authStore.updateProfile({ nickname: '林林', avatarFileId: old })).avatarUrl, old)
+  await signIn(cloud, 'host')
+  const update = async (profile) => (await call(cloud, 'host', 'auth', 'updateProfile', { profile })).data
+  assert.equal((await update({ nickname: '林林', avatarFileId: old })).avatarUrl, old)
   assert.equal((await call(cloud, 'host', 'auth', 'updateProfile', { profile: { nickname: '小林' } })).data.avatarUrl, old)
 
-  phone.files.set('wxfile://new.jpeg', JPG)
-  const avatarFileId = await authStore.uploadAvatar('wxfile://new.jpeg')
+  const avatarFileId = await upload(cloud, 'host', 'auth', JPG, { extension: 'jpeg' })
   assert.match(avatarFileId, /^cloud:\/\/test\/avatars\/[a-f0-9]{32}\/\d+-[a-f0-9]{24}\.jpeg$/)
-  assert.equal((await authStore.updateProfile({ nickname: '小林', avatarFileId })).avatarUrl, avatarFileId)
+  assert.equal((await update({ nickname: '小林', avatarFileId })).avatarUrl, avatarFileId)
 
-  phone.files.set('wxfile://big.png', Buffer.concat([PNG, Buffer.alloc(2 * 1024 * 1024)]))
-  await assert.rejects(authStore.uploadAvatar('wxfile://big.png'), /不能超过 2MB/)
-  await assert.rejects(authStore.uploadAvatar('wxfile://new.webp'), /仅支持/)
-  assert.equal(cloud.rows('security_uploads').length, 1)
+  const big = await upload(cloud, 'host', 'auth', Buffer.concat([PNG, Buffer.alloc(2 * 1024 * 1024)]), { extension: 'png' })
+  assert.match((await call(cloud, 'host', 'auth', 'updateProfile', { profile: { nickname: '小林', avatarFileId: big } })).message, /不能超过 2MB/)
 
   await signIn(cloud, 'mate')
   const save = (openId, fileID) => call(cloud, openId, 'auth', 'updateProfile', { profile: { nickname: '甲', avatarFileId: fileID } })

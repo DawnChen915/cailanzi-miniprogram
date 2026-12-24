@@ -60,11 +60,10 @@ test('首次部署没有集合也能用：读取不报错，保存时自动建�
   assert.equal(cloud.rows('dinner_tables').length, 1)
 })
 
-test('没有账号的家人也能打开、点菜，做饭的人能看到是谁点的', async () => {
+test('没有账号的家人也能打开、点菜；谁发的、谁点的都不说名字，填了也不存', async () => {
   const cloud = createCloud()
   const { token } = await share(cloud)
   const opened = await ok(cloud.call('mom', 'dinner', { action: 'openTable', token }))
-  assert.equal(opened.hostName, '小林')
   assert.equal(opened.isMember, false)
   assert.equal(opened.expired, false)
   assert.deepEqual(opened.recipes.map((recipe) => recipe.id), MENU.concat(EXTRA))
@@ -72,8 +71,10 @@ test('没有账号的家人也能打开、点菜，做饭的人能看到是谁�
   await ok(cloud.call('partner', 'dinner', { action: 'vote', payload: { token, recipeIds: ['di-san-xian'], nickname: '阿俊' } }))
   const { table } = await ok(cloud.call('host', 'dinner', { action: 'getTonight' }))
   assert.equal(table.votes.voterCount, 2)
-  assert.deepEqual(table.votes.byDish['di-san-xian'], ['妈妈', '阿俊'])
-  assert.deepEqual(table.votes.byDish['braised-pork'], ['妈妈'])
+  assert.deepEqual(table.votes.byDish['di-san-xian'], ['家人', '家人'])
+  assert.deepEqual(table.votes.byDish['braised-pork'], ['家人'])
+  const seen = JSON.stringify([opened, table, await ok(cloud.call('mom', 'dinner', { action: 'openTable', token })), cloud.rows('dinner_tables'), cloud.rows('dinner_votes')])
+  ;['小林', '阿俊', '妈妈'].forEach((name) => assert.ok(!seen.includes(name), name))
 })
 
 test('重复提交只算一次，清空选择等于撤回', async () => {
@@ -135,14 +136,10 @@ test('以前的私房菜和不存在的菜不能放进菜单，日期不对不�
   await fails(cloud.call('stranger', 'dinner', { action: 'saveTonight', payload: { date: dateKey(), dishes: MENU } }), /登录/)
 })
 
-test('定菜后写入一条家庭动态，重新定不会重复', async () => {
+test('定菜不再写家庭动态', async () => {
   const cloud = createCloud()
-  const decide = (dishes) => ok(cloud.call('host', 'dinner', { action: 'saveTonight', payload: { date: dateKey(), servings: 2, dishes, status: 'decided' } }))
-  await decide(MENU)
-  await decide(['beer-duck'])
-  const rows = cloud.rows('family_activities')
-  assert.equal(rows.length, 1)
-  assert.deepEqual(rows[0].recipeNames, ['啤酒鸭'])
+  await ok(cloud.call('host', 'dinner', { action: 'saveTonight', payload: { date: dateKey(), servings: 2, dishes: MENU, status: 'decided' } }))
+  assert.equal(cloud.rows('family_activities').length, 0)
 })
 
 test('以前的菜单只返回最近两个月定下来的，不含今天', async () => {

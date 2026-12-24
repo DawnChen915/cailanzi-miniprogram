@@ -270,7 +270,6 @@ const bindingPairs = [
   ['pages/pantry/index.wxml', 'pages/pantry/index.js'],
   ['pages/recipes/index.wxml', 'pages/recipes/index.js'],
   ['pages/shopping/index.wxml', 'pages/shopping/index.js'],
-  ['pages/family/index.wxml', 'pages/family/index.js'],
   ['components/recipe-card/index.wxml', 'components/recipe-card/index.js'],
   ['custom-tab-bar/index.wxml', 'custom-tab-bar/index.js'],
 ]

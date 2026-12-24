@@ -88,22 +88,19 @@ test('定下今晚的菜，第二天下午 4 点收到明天的菜，点开就�
   assert.deepEqual(dishNames(newPhone.home), today)
 })
 
-test('同一家的另一个人第二天看到的也是提醒里的那一桌', async (t) => {
+test('另一台手机第二天看到的也是提醒里的那一桌', async (t) => {
   const at = clock(t)
   const cloud = createCloud()
   const host = await openHome(cloud, 'host')
-  const partner = await openHome(cloud, 'partner')
-  const { token } = await host.phone.load('services/household-store.js').householdStore.createInvite()
-  await partner.phone.load('services/household-store.js').householdStore.acceptInvite(token)
-  await partner.phone.load('services/kitchen-store.js').store.switchHousehold()
+  const other = await openHome(cloud, 'host')
   await decide(host)
   at(DAY - 2 * HOUR)
   assert.equal((await run(cloud)).sent, 1)
-  await show(partner)
-  assert.equal(dishNames(partner.home).join(), cloud.rows('reminder_sends')[0].names.join())
+  await show(other)
+  assert.equal(dishNames(other.home).join(), cloud.rows('reminder_sends')[0].names.join())
   // Nothing jumps when the page is shown again.
-  await show(partner)
-  assert.equal(dishNames(partner.home).join(), cloud.rows('reminder_sends')[0].names.join())
+  await show(other)
+  assert.equal(dishNames(other.home).join(), cloud.rows('reminder_sends')[0].names.join())
 })
 
 test('中午已经换过菜，提醒里是换过之后的；已经定好就不再打扰，次数留着', async (t) => {

@@ -1,7 +1,7 @@
 const { callCloud } = require('../../utils/cloud')
 const { getHeaderPaddingTop } = require('../../utils/layout')
 const { createShareAppMessage } = require('../../utils/share')
-const { SLOT_LABELS, classifyRecipe } = require('../../utils/dinner-planner')
+const { SLOT_LABELS, classifyRecipe, wantedText } = require('../../utils/dinner-planner')
 const { withCover, coverFileIds } = require('../../utils/recipe-view')
 const { resolveCloudImageUrls } = require('../../utils/cloud-image-urls')
 
@@ -15,7 +15,7 @@ function readableError(error) {
   return /[\u4e00-\u9fa5]/.test(message) ? message : '网络不太顺，请再试一次'
 }
 
-// The page relatives land on from a shared card. It never requires joining the household.
+// The page relatives land on from a shared card. They only tick dishes from the catalog; there is nothing to fill in.
 Page({
   data: {
     headerPaddingTop: 96,
@@ -24,7 +24,6 @@ Page({
     table: null,
     mode: 'vote',
     groups: [],
-    nickname: '',
     selectedCount: 0,
     changed: false,
     submitting: false,
@@ -57,7 +56,7 @@ Page({
     else this.selectedIds = this.selectedIds.filter((id) => table.candidates.includes(id))
     this.savedIds = table.mine.recipeIds.slice()
     const mode = table.expired ? 'expired' : table.status === 'decided' ? 'decided' : 'vote'
-    this.setData({ loading: false, errorText: '', table, mode, nickname: this.data.nickname || table.mine.nickname })
+    this.setData({ loading: false, errorText: '', table, mode })
     this.render()
     resolveCloudImageUrls(coverFileIds(table.recipes)).then(() => { if (!this.pageUnloaded) this.render() })
   },
@@ -67,8 +66,7 @@ Page({
     const visibleIds = mode === 'vote' ? table.candidates : table.dishes
     const byId = new Map(table.recipes.map((recipe) => [recipe.id, recipe]))
     const dishes = visibleIds.map((id) => byId.get(id)).filter(Boolean).map((recipe) => {
-      const names = table.votes.byDish[recipe.id] || []
-      return { ...withCover(recipe), slot: classifyRecipe(recipe), selected: this.selectedIds.includes(recipe.id), wantedText: names.length ? `${names.join('、')}想吃` : '' }
+      return { ...withCover(recipe), slot: classifyRecipe(recipe), selected: this.selectedIds.includes(recipe.id), wantedText: wantedText(table.votes.byDish[recipe.id]) }
     })
     this.setData({
       groups: Object.keys(SLOT_LABELS).map((slot) => ({ slot, label: SLOT_LABELS[slot], dishes: dishes.filter((dish) => dish.slot === slot) })).filter((group) => group.dishes.length),
@@ -84,15 +82,13 @@ Page({
     this.render()
   },
 
-  inputNickname(event) { this.setData({ nickname: event.detail.value }) },
-
   async submit() {
     if (this.data.submitting) return
     if (!this.data.changed) return wx.showToast({ title: this.data.selectedCount ? '已经告诉家人了' : '先点一道想吃的', icon: 'none' })
     this.setData({ submitting: true })
     try {
       const recipeIds = this.selectedIds
-      const table = await callCloud('dinner', 'vote', { payload: { token: this.token, recipeIds, nickname: String(this.data.nickname || '').trim() } })
+      const table = await callCloud('dinner', 'vote', { payload: { token: this.token, recipeIds } })
       this.applyTable(table, true)
       wx.showToast({ title: recipeIds.length ? '选好啦' : '已撤回', icon: 'success' })
     } catch (error) {

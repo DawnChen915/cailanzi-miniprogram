@@ -1,6 +1,6 @@
 const cloud = require('wx-server-sdk')
 const crypto = require('crypto')
-const { createSecurity, isMissingDocument } = require('./security')
+const { createSecurity, isMissingCollection, isMissingDocument } = require('./security')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 
@@ -16,6 +16,9 @@ const activities = db.collection('family_activities')
 const wishes = db.collection('meal_wishes')
 const recipeCollection = db.collection('recipes')
 const customRecipeCollection = db.collection('custom_recipes')
+const expenses = db.collection('kitchen_expenses')
+
+const PAGE_SIZE = 100
 
 function safeText(value, fallback = '', maxLength = 40) {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : fallback
@@ -391,6 +394,80 @@ async function acceptInvite(openId, token) {
   return publicHousehold(openId)
 }
 
+// Copies the shared cost records page by page. Every copy has a fixed ID, so a try that broke off can simply run again.
+async function copyExpenses(fromId, toId) {
+  let cursor = ''
+  while (true) {
+    let page = []
+    try {
+      page = (await expenses.where({ householdId: fromId, ...(cursor ? { _id: db.command.gt(cursor) } : {}) }).orderBy('_id', 'asc').limit(PAGE_SIZE).get()).data
+    } catch (error) {
+      // Nobody has recorded a cost yet, so the collection does not exist.
+      if (!isMissingCollection(error)) throw error
+    }
+    for (let index = 0; index < page.length; index += 20) {
+      await Promise.all(page.slice(index, index + 20).map(({ _id, ...record }) => expenses
+        .doc(crypto.createHash('sha256').update(`split:${toId}:${_id}`).digest('hex'))
+        .set({ data: { ...record, householdId: toId } })))
+    }
+    if (page.length < PAGE_SIZE) return
+    cursor = page[page.length - 1]._id
+  }
+}
+
+function timeOf(value) { return new Date(value || 0).getTime() || 0 }
+
+// Moves one member out of a shared household together with a full copy of the list, the pantry and the costs. The others
+// keep the original, so phones still on 2.1.0 notice nothing except one member less.
+async function leaveWithCopy(openId, membership, others) {
+  const sharedId = membership.householdId
+  const ownId = crypto.createHash('sha256').update(`split:${sharedId}:${openId}:${timeOf(membership.joinedAt)}`).digest('hex').slice(0, 32)
+  const heir = membership.role === 'owner' ? others.slice().sort((left, right) => timeOf(left.joinedAt) - timeOf(right.joinedAt))[0]._id : ''
+  await copyExpenses(sharedId, ownId)
+  await db.runTransaction(async (transaction) => {
+    const memberRef = transaction.collection('household_members').doc(openId)
+    const current = (await memberRef.get()).data
+    if (!current || current.status !== 'active' || current.householdId !== sharedId || current.role !== membership.role) throw new Error('家庭状态已变化，请刷新后重试')
+    if (heir) {
+      const heirRef = transaction.collection('household_members').doc(heir)
+      const next = (await heirRef.get()).data
+      if (!next || next.status !== 'active' || next.householdId !== sharedId) throw new Error('家庭状态已变化，请刷新后重试')
+      await heirRef.update({ data: { role: 'owner', updatedAt: db.serverDate() } })
+    }
+    let state = null
+    try {
+      state = (await transaction.collection('kitchen_states').doc(sharedId).get()).data || null
+    } catch (error) {
+      if (!isMissingDocument(error)) throw error
+    }
+    if (state) {
+      const { _id, ...copy } = state
+      await transaction.collection('kitchen_states').doc(ownId).set({ data: { ...copy, householdId: ownId, ownerOpenId: openId, updatedAt: db.serverDate() } })
+    }
+    await transaction.collection('households').doc(ownId).set({
+      data: { name: '我的家庭', ownerOpenId: openId, status: 'active', maxMembers: 6, splitFrom: sharedId, createdAt: db.serverDate(), updatedAt: db.serverDate() },
+    })
+    await transaction.collection('households').doc(sharedId).update({
+      data: { ...(heir ? { ownerOpenId: heir } : {}), activeInviteToken: '', inviteRemaining: 0, inviteExpiresAt: null, updatedAt: db.serverDate() },
+    })
+    await memberRef.set({ data: { householdId: ownId, openId, role: 'owner', status: 'active', joinedAt: db.serverDate(), updatedAt: db.serverDate() } })
+    await transaction.collection('users').doc(openId).update({ data: { householdId: ownId, updatedAt: db.serverDate() } })
+  })
+  await writeLog(sharedId, openId, 'member_split')
+  return { id: ownId, splitFrom: sharedId }
+}
+
+// Since 2.2.0 a kitchen belongs to one person: what someone types must not reach other people. Only the kitchen's ID is
+// returned, and an invite that is still going around stops working.
+async function ownKitchen(openId) {
+  const { membership, household } = await ensureHousehold(openId, { includeHousehold: true })
+  const active = (await members.where({ householdId: membership.householdId, status: 'active' }).limit(PAGE_SIZE).get()).data
+  const others = active.filter((member) => member._id !== openId)
+  if (others.length) return leaveWithCopy(openId, membership, others)
+  if (household && household.activeInviteToken) await invalidateHouseholdInvite(membership.householdId)
+  return { id: membership.householdId, splitFrom: household && household.splitFrom || '' }
+}
+
 async function requireOwner(openId) {
   const membership = await ensureHousehold(openId)
   if (membership.role !== 'owner') throw new Error('只有户主可以进行此操作')
@@ -456,6 +533,8 @@ exports.main = async (event = {}) => {
   try {
     await security.guard(OPENID, 'household', event.action, event)
     const currentUser = await requireActiveUser(OPENID)
+    // Phones on 2.1.0 do not send `solo` and keep their shared household.
+    if (event.action === 'bootstrap' && event.solo === true) return { success: true, data: await ownKitchen(OPENID) }
     if (event.action === 'bootstrap') return { success: true, data: await publicHousehold(OPENID, { currentUser }) }
     if (event.action === 'createInvite') return { success: true, data: await createInvite(OPENID) }
     if (event.action === 'previewInvite') return { success: true, data: await previewInvite(OPENID, event.token) }

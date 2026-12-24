@@ -35,16 +35,10 @@ async function pull({ phone, home }) {
   await phone.settle()
 }
 
-async function openFamily(cloud) {
+// The same person on two phones: since 2.2.0 a kitchen belongs to one person.
+async function openTwoPhones(cloud) {
   const host = await openHome(cloud, 'host')
-  const mate = await openHome(cloud, 'mate')
-  const { token } = await host.phone.load('services/household-store.js').householdStore.createInvite()
-  const family = mate.phone.open('family', { token })
-  await mate.phone.settle()
-  if (!family.data.invitePreview) family.setData({ invitePreview: { token } })
-  await family.acceptInvite()
-  mate.phone.stack = [mate.home]
-  await mate.phone.settle()
+  const mate = await openHome(cloud, 'host')
   return { host, mate }
 }
 
@@ -87,10 +81,10 @@ test('常用忌口不会漏掉菜谱里的菜，步骤里也没有提到', () =>
   ;['麻婆豆腐', '回锅肉', '手撕包菜', '小炒藕丁', '家常豆腐'].forEach((name) => assert.deepEqual(avoidedIn(byName.get(name), ['辣椒']), ['辣椒']))
 })
 
-test('家人在自己手机上设了忌口，做饭的人怎么换都不会再配到', async () => {
+test('在另一台手机上设了忌口，这台怎么换都不会再配到', async () => {
   for (let round = 0; round < 8; round += 1) {
     const cloud = createProductionCloud()
-    const { host, mate } = await openFamily(cloud)
+    const { host, mate } = await openTwoPhones(cloud)
     await avoid(mate, ['鸡蛋', '辣椒'])
     await pull(host)
     for (let turn = 0; turn < 6; turn += 1) {
@@ -107,29 +101,24 @@ test('家人在自己手机上设了忌口，做饭的人怎么换都不会再�
   }
 })
 
-test('只告诉家人忌口什么，不说是谁；退出家庭后不再影响', async () => {
+test('忌口只管自己：2.1.0 时同一个家庭的人设的，不会再告诉别人', async () => {
   const cloud = createProductionCloud()
-  const { host, mate } = await openFamily(cloud)
-  await avoid(mate, ['虾'])
+  for (const openId of ['host', 'mate']) await cloud.call(openId, 'auth', { action: 'login' })
+  const { data: { token } } = await cloud.call('host', 'household', { action: 'createInvite' })
+  assert.ok((await cloud.call('mate', 'household', { action: 'acceptInvite', token })).success)
+  assert.ok((await cloud.call('mate', 'recommendations', { action: 'saveDietary', payload: { excludedIngredients: ['虾'], preferredMaxTime: 45 } })).success)
   const result = await cloud.call('host', 'recommendations', { action: 'bootstrap' })
-  assert.deepEqual(result.data.familyExcludedIngredients, ['虾'])
-  assert.deepEqual(result.data.excludedIngredients, [])
-  assert.ok(!JSON.stringify(result).includes('mate'))
-  assert.deepEqual((await cloud.call('stranger', 'auth', { action: 'login' }) && await cloud.call('stranger', 'recommendations', { action: 'bootstrap' })).data.familyExcludedIngredients, [])
+  assert.ok(result.success && !JSON.stringify(result).includes('虾'))
 
-  await pull(host)
+  const host = await openHome(cloud, 'host')
   const page = await avoid(host, ['香菜'])
-  assert.equal(page.data.familyText, '虾')
-  assert.equal(page.data.effectText, '会避开 4 道菜，还能配 108 道')
+  assert.deepEqual(page.data.exclusions.filter((item) => item.selected).map((item) => item.name), ['香菜'])
   assert.deepEqual(cloud.rows('recipe_preferences').find((item) => item._id === 'host').excludedIngredients, ['香菜'])
-
-  await mate.phone.load('services/household-store.js').householdStore.leave()
-  assert.deepEqual((await cloud.call('host', 'recommendations', { action: 'bootstrap' })).data.familyExcludedIngredients, [])
 })
 
 test('后来才加的忌口：没定的菜换掉，已经定好的只标出来', async () => {
   const cloud = createProductionCloud()
-  const { host, mate } = await openFamily(cloud)
+  const { host, mate } = await openTwoPhones(cloud)
   host.dinner.update({ dishes: ['tomato-egg', 'braised-pork', 'seaweed-egg-soup'] })
   await avoid(mate, ['鸡蛋'])
   await pull(host)
@@ -154,15 +143,15 @@ test('明天的菜已经配好之后才加忌口，提醒里和点开后也都�
   for (const who of ['host', 'mate']) {
     t.mock.timers.setTime(EVENING)
     const cloud = createProductionCloud({ app_settings: [TEMPLATE] })
-    const family = await openFamily(cloud)
-    await pull(family.host)
-    await family.host.phone.tap(family.host.home, 'decide')
-    await family.host.phone.settle()
+    const phones = await openTwoPhones(cloud)
+    await pull(phones.host)
+    await phones.host.phone.tap(phones.host.home, 'decide')
+    await phones.host.phone.settle()
     // Puts egg dishes into the prepared evenings so the test does not depend on luck.
     const table = cloud.collections.get('dinner_tables').values().next().value
     table.upcoming.forEach((item, index) => { item.dishes = [['tomato-egg', 'braised-pork', 'seaweed-egg-soup'], ['pepper-egg', 'cola-chicken-wings', 'spinach-egg-soup'], ['spinach-egg', 'beer-duck', 'corn-egg-soup']][index].filter((id) => byId.has(id)) })
     const before = table.dishes.slice()
-    await avoid(family[who], ['鸡蛋'])
+    await avoid(phones[who], ['鸡蛋'])
     const [saved] = cloud.rows('dinner_tables')
     assert.deepEqual(saved.dishes, before)
     assert.equal(saved.status, 'decided')
@@ -173,17 +162,17 @@ test('明天的菜已经配好之后才加忌口，提醒里和点开后也都�
     t.mock.timers.setTime(EVENING + DAY - 2 * HOUR)
     const run = await cloud.runReminders()
     assert.equal(run.data.dinner.sent, 1)
-    for (const person of [family.host, family.mate]) {
+    for (const person of [phones.host, phones.mate]) {
       await show(person)
       assert.equal(person.home.data.dishes.map((dish) => dish.name).join(), cloud.rows('reminder_sends')[0].names.join())
     }
   }
 })
 
-test('隔夜没打开的手机不会用旧菜单盖掉家人今天的改动', async (t) => {
+test('隔夜没打开的手机不会用旧菜单盖掉另一台手机今天的改动', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: EVENING })
   const cloud = createProductionCloud()
-  const { host, mate } = await openFamily(cloud)
+  const { host, mate } = await openTwoPhones(cloud)
   await pull(host)
   await host.phone.tap(host.home, 'decide')
   await host.phone.settle()
@@ -219,7 +208,7 @@ test('葱姜蒜香菜是配料时照样配，是主角或写了过敏就整道�
 
 test('不放的配料：首页和做法里提示，买菜清单里没有；后来才加也会从清单去掉', async () => {
   const cloud = createProductionCloud()
-  const { host, mate } = await openFamily(cloud)
+  const { host, mate } = await openTwoPhones(cloud)
   host.dinner.update({ dishes: ['tomato-egg', 'radish-lamb-soup'] })
   await avoid(mate, ['葱'])
   await pull(host)

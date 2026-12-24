@@ -17,14 +17,6 @@ async function openHome(cloud, openId, options) {
   return { phone, home, dinner: phone.load('services/dinner-store.js').dinnerStore, kitchen: phone.load('services/kitchen-store.js').store }
 }
 
-// Joins the guest's account to the host's household through the real invite flow.
-async function joinHousehold(host, guest) {
-  const { token } = await host.phone.load('services/household-store.js').householdStore.createInvite()
-  await guest.phone.load('services/household-store.js').householdStore.acceptInvite(token)
-  await guest.kitchen.switchHousehold()
-  await guest.phone.settle()
-}
-
 function shareToken(home) {
   const { path } = home.onShareAppMessage()
   assert.match(path, /^\/pages\/table\/index\?id=[0-9a-f]{32}$/)
@@ -99,7 +91,6 @@ test('家人免加入点菜，做饭的人看到后按大家选的定', async ()
   const original = ids(home.data.dishes)
   const wanted = tableDishes(mom.page).find((dish) => dish.slot === 'meat' && !original.includes(dish.id))
   mom.phone.tap(mom.page, 'toggleDish', { id: wanted.id })
-  mom.page.inputNickname({ detail: { value: '妈妈' } })
   await mom.page.submit()
   assert.equal(mom.page.data.changed, false)
   assert.equal(tableDishes(mom.page).find((dish) => dish.id === wanted.id).wantedText, '我想吃')
@@ -107,7 +98,7 @@ test('家人免加入点菜，做饭的人看到后按大家选的定', async ()
 
   await dinner.refresh()
   assert.equal(home.data.voterCount, 1)
-  assert.deepEqual(home.data.wanted.map((dish) => [dish.id, dish.wantedText]), [[wanted.id, '妈妈想吃']])
+  assert.deepEqual(home.data.wanted.map((dish) => [dish.id, dish.wantedText]), [[wanted.id, '1 位家人想吃']])
   await phone.tap(home, 'followVotes')
   assert.deepEqual(ids(home.data.dishes), [wanted.id, original[1], original[2]])
   await phone.tap(home, 'decide')
@@ -147,33 +138,39 @@ test('分享时刚好断网：联网后补存，已经发出去的链接能打�
   assert.equal((await openTable(cloud, 'mom', token)).page.data.mode, 'vote')
 })
 
-test('同一家的人看到同一桌菜和同一张清单', async () => {
+test('同一个人换一台手机，看到同一桌菜和同一张清单', async () => {
   const cloud = createProductionCloud()
   const host = await openHome(cloud, 'host')
-  const partner = await openHome(cloud, 'partner')
-  await joinHousehold(host, partner)
+  const other = await openHome(cloud, 'host')
   await host.phone.tap(host.home, 'decide')
   await host.phone.settle()
-  await partner.dinner.refresh()
-  assert.equal(partner.home.data.decided, true)
-  assert.deepEqual(ids(partner.home.data.dishes), ids(host.home.data.dishes))
-  await partner.kitchen.loadCloudData()
-  assert.deepEqual(partner.kitchen.state.shopping, host.kitchen.state.shopping)
+  await other.dinner.refresh()
+  assert.equal(other.home.data.decided, true)
+  assert.deepEqual(ids(other.home.data.dishes), ids(host.home.data.dishes))
+  await other.kitchen.loadCloudData()
+  assert.deepEqual(other.kitchen.state.shopping, host.kitchen.state.shopping)
 })
 
-test('家庭成员在菜谱里点“想吃”，今晚菜单能看到并换上', async () => {
+test('几位家人都来选：只说几个人想吃，不说是谁；可以只换上其中一道', async () => {
   const cloud = createProductionCloud()
-  const host = await openHome(cloud, 'host')
-  const partner = await openHome(cloud, 'partner')
-  await joinHousehold(host, partner)
-  const recipes = partner.phone.open('recipes')
-  await partner.phone.tap(recipes, 'toggleWish', { id: host.home.data.dishes[0].id === 'beer-duck' ? 'braised-pork' : 'beer-duck' })
-  await host.phone.load('services/household-store.js').householdStore.refresh({ force: true })
-  assert.equal(host.home.data.wanted.length, 1)
-  const { id } = host.home.data.wanted[0]
-  await host.phone.tap(host.home, 'takeWanted', { id })
-  assert.equal(host.home.data.dishes[0].id, id)
-  assert.equal(host.home.data.wanted.length, 0)
+  const { phone, home, dinner } = await openHome(cloud, 'host')
+  const token = shareToken(home)
+  await phone.settle()
+  const original = ids(home.data.dishes)
+  let wanted
+  for (const openId of ['mom', 'dad']) {
+    const guest = await openTable(cloud, openId, token)
+    wanted = wanted || tableDishes(guest.page).find((dish) => !original.includes(dish.id)).id
+    guest.phone.tap(guest.page, 'toggleDish', { id: wanted })
+    await guest.page.submit()
+    assert.equal(tableDishes(guest.page).find((dish) => dish.id === wanted).wantedText, openId === 'mom' ? '我想吃' : '我和 1 位家人想吃')
+  }
+  await dinner.refresh()
+  assert.equal(home.data.voterCount, 2)
+  assert.deepEqual(home.data.wanted.map((dish) => [dish.id, dish.wantedText]), [[wanted, '2 位家人想吃']])
+  await phone.tap(home, 'takeWanted', { id: wanted })
+  assert.ok(ids(home.data.dishes).includes(wanted))
+  assert.equal(home.data.wanted.length, 0)
 })
 
 test('第二天自动换新的一桌，不重复昨天的，昨天的链接提示已过期', async (t) => {

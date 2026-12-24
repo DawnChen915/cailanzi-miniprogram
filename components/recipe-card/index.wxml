@@ -11,6 +11,5 @@
       <text class="main-text">{{recipe.mainText}}</text>
     </view>
   </view>
-  <view class="wish-control {{recipe.wantedByMe ? 'active' : ''}}" role="button" aria-label="{{recipe.wantedByMe ? '取消想吃' : '标记想吃'}}" catchtap="toggleWish" hover-class="select-hover"><image src="/assets/icons/heart.svg" mode="aspectFit" /><text wx:if="{{recipe.wishCount}}" class="wish-count">{{recipe.wishCount}}</text></view>
   <view class="select-control {{recipe.selected ? 'selected' : ''}}" role="button" aria-label="{{recipe.selected ? '移出今晚菜单' : '加入今晚菜单'}}" catchtap="toggleSelected" hover-class="select-hover"><image src="/assets/icons/{{recipe.selected ? 'check' : 'plus'}}.svg" mode="aspectFit" /></view>
 </view>

@@ -22,6 +22,9 @@ App({
       .then(() => preferenceStore.init())
   },
 
+  // Cards sent by 2.1.0 may still point to the family page, which no longer exists.
+  onPageNotFound() { wx.switchTab({ url: '/pages/home/index' }) },
+
   globalData: {
     appName: '菜篮子',
     appVersion: APP_VERSION,

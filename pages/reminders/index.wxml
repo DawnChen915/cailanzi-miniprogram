@@ -13,7 +13,7 @@
     <block wx:if="{{hasPantry}}">
       <view class="reminder-hero"><text class="hero-title">食材快到期时提醒</text><text class="hero-copy">只提醒填写了保质期的食材，临期和过期的每天合并通知一次。</text></view>
       <view class="setting-card">
-        <view class="setting-row"><view><text class="setting-title">临期提醒</text><text class="setting-copy">每位成员独立设置</text></view><switch checked="{{enabled}}" color="#176b35" bindchange="toggleEnabled" /></view>
+        <view class="setting-row"><view><text class="setting-title">临期提醒</text><text class="setting-copy">库存里的食材快到期时告诉你</text></view><switch checked="{{enabled}}" color="#176b35" bindchange="toggleEnabled" /></view>
         <picker mode="time" value="{{reminderTime}}" bindchange="pickTime"><view class="setting-row"><view><text class="setting-title">提醒时间</text><text class="setting-copy">建议选在准备晚饭之前</text></view><text class="setting-value">{{reminderTime}} ›</text></view></picker>
         <picker range="{{leadOptions}}" value="{{leadDays}}" bindchange="pickLead"><view class="setting-row"><view><text class="setting-title">提前多久</text><text class="setting-copy">到期与过期合并提醒</text></view><text class="setting-value">{{leadOptions[leadDays]}} ›</text></view></picker>
         <view class="setting-row count-row"><view><text class="setting-title">还能提醒 {{availableCount}} 次</text><text class="setting-copy">用完后可以再加</text></view><view class="setting-action" role="button" bindtap="requestReminder">再加一次</view></view>

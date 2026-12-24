@@ -26,78 +26,16 @@
   position: relative;
   z-index: 1;
   width: 100%;
-  min-height: 190rpx;
-  display: grid;
-  grid-template-columns: 112rpx minmax(0, 1fr);
-  align-items: center;
-  gap: 24rpx;
+  min-height: 150rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   margin-top: 18rpx;
   margin-bottom: 0;
   overflow: hidden;
 }
 
-.avatar-button {
-  position: relative;
-  z-index: 1;
-  width: 112rpx;
-  min-width: 112rpx;
-  max-width: 112rpx;
-  height: 112rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border-radius: 50%;
-  color: #fff;
-  background: #176b35;
-}
-
-.avatar-image {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.avatar-fallback {
-  font-size: 39rpx;
-  line-height: 1;
-  font-weight: 800;
-  text-align: center;
-}
-
-.avatar-edit {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 34rpx;
-  background: rgba(18, 52, 30, 0.72);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.avatar-edit image { width: 20rpx; height: 20rpx; filter: brightness(0) invert(1); }
-
-.profile-copy {
-  position: relative;
-  z-index: 1;
-  min-width: 0;
-  text-align: left;
-}
-
-.profile-name {
-  width: 100%;
-  height: 54rpx;
-  padding: 0;
-  color: #1f2721;
-  font-size: 33rpx;
-  line-height: 54rpx;
-  font-weight: 800;
-  text-align: left;
-}
+.profile-title { color: #1f2721; font-size: 44rpx; line-height: 1.3; font-weight: 800; }
 
 .role-line {
   min-width: 0;
@@ -111,16 +49,11 @@
   flex: 0 0 auto;
   padding: 6rpx 12rpx;
   border-radius: 16rpx;
-  color: #176b35;
-  background: #eaf3eb;
+  color: #8a5a08;
+  background: #fff1cf;
   font-size: 18rpx;
   line-height: 1.2;
   font-weight: 700;
-}
-
-.role-badge.admin {
-  color: #8a5a08;
-  background: #fff1cf;
 }
 
 .role-copy {
@@ -134,35 +67,11 @@
 }
 
 .settings-card {
+  margin-top: 24rpx;
   padding: 0 28rpx;
 }
 
-.family-card {
-  min-height: 112rpx;
-  display: grid;
-  grid-template-columns: 58rpx minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 16rpx;
-  margin-top: 24rpx;
-  margin-bottom: 22rpx;
-  padding: 20rpx 24rpx;
-  background: linear-gradient(135deg, #edf6ec, #fff);
-}
-
-.family-card-icon {
-  width: 58rpx;
-  height: 58rpx;
-  border-radius: 18rpx;
-  background: #dfeede;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.family-card-icon image,
 .setting-icon image { width: 29rpx; height: 29rpx; filter: brightness(0) saturate(100%) invert(29%) sepia(57%) saturate(814%) hue-rotate(91deg) brightness(83%); }
-
-.family-card-copy { min-width: 0; }
 
 .setting-row {
   width: 100%;

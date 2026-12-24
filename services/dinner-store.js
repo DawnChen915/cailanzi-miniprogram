@@ -1,5 +1,5 @@
 const { callCloud, getErrorMessage } = require('../utils/cloud')
-const { chinaDateKey } = require('../utils/family-activity')
+const { chinaDateKey } = require('../utils/expense')
 const planner = require('../utils/dinner-planner')
 const { authStore } = require('./auth-store')
 const { householdStore } = require('./household-store')
@@ -82,7 +82,7 @@ class DinnerStore {
     }
     store.init()
     preferenceStore.init()
-    this.exclusionsKey = preferenceStore.exclusions().join()
+    this.exclusionsKey = preferenceStore.data.excludedIngredients.join()
     this.rollover()
     this.handleSourceChange()
     return this.refresh()
@@ -123,7 +123,7 @@ class DinnerStore {
   // A newly avoided ingredient also has to reach menus the cloud already holds, after loading their latest version.
   handlePreferenceChange() {
     this.handleSourceChange()
-    const key = preferenceStore.exclusions().join()
+    const key = preferenceStore.data.excludedIngredients.join()
     if (key === this.exclusionsKey) return
     this.exclusionsKey = key
     this.refresh()
@@ -326,17 +326,8 @@ class DinnerStore {
     store.setServings(servings)
   }
 
-  // Merges votes from the shared table with today's "想吃" marks; someone who did both is counted once by name.
-  wantedBy() {
-    const { byDish } = this.state.votes
-    const result = Object.keys(byDish).reduce((names, id) => ({ ...names, [id]: byDish[id].slice() }), {})
-    householdStore.todayWishes().forEach((wish) => {
-      const voted = result[wish.recipeId] || []
-      const names = (wish.members || []).map((member) => (member.isSelf ? '我' : member.nickname))
-      result[wish.recipeId] = voted.concat(names.filter((name) => !voted.includes(name)))
-    })
-    return result
-  }
+  // Who picked each dish on the shared table: "我" for this person, "家人" for everyone else.
+  wantedBy() { return this.state.votes.byDish }
 
   // Swaps a requested dish into the menu, replacing the least wanted dish of the same kind.
   takeWanted(id) {
@@ -518,13 +509,12 @@ class DinnerStore {
         name: recipe.name,
         time: recipe.time,
         imageFileId: recipe.imageFileId,
-        catalogImageFileId: recipe.catalogImageFileId,
         slotLabel: planner.SLOT_LABELS[slot],
         portionText: slot === 'meal' && dishes.includes(recipe.id) ? `${planner.mealPortions(recipe, servings, menu)} 人份` : '',
         mainText: recipe.ingredients.filter((item) => mainIds.has(item[0]) && !omittedIds.includes(item[0])).map((item) => item[1]).slice(0, 3).join('、'),
         avoidText: excludedBy.length ? `有人忌口：${excludedBy.join('、')}` : omitted.length ? `别放${omitted.join('、')}（有人不吃）` : '',
         wantedCount: names.length,
-        wantedText: names.length ? `${names.slice(0, 3).join('、')}${names.length > 3 ? `等 ${names.length} 人` : ''}想吃` : '',
+        wantedText: planner.wantedText(names),
       }
     }
     const decided = status === 'decided'

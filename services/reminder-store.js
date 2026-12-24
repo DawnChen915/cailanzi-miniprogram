@@ -1,5 +1,5 @@
 const { callCloud } = require('../utils/cloud')
-const { chinaDateKey } = require('../utils/family-activity')
+const { chinaDateKey } = require('../utils/expense')
 
 const STORAGE_KEY = 'cailanzi_dinner_reminder_v1'
 const DECLINE_PAUSE_DAYS = 7

@@ -11,7 +11,6 @@ Page({
     headerPaddingTop: 96,
     exclusions: [],
     customIngredient: '',
-    familyText: '',
     effectText: '',
     garnishText: '',
     preferredMaxTime: 45,
@@ -45,14 +44,13 @@ Page({
       preferredTimeIndex: Math.max(0, timeOptions.indexOf(Number(preference.preferredMaxTime))),
       favoriteCount: (preference.favoriteIds || []).filter((id) => store.findRecipe(id)).length,
       hiddenRecipes,
-      familyText: (preference.familyExcludedIngredients || []).join('、'),
     })
     this.updateEffect()
   },
 
   // Shows what the current choices do before they are saved; garnishes only leave a note on the dish.
   updateEffect() {
-    const words = this.data.exclusions.filter((item) => item.selected).map((item) => item.name).concat(preferenceStore.data.familyExcludedIngredients || [])
+    const words = this.data.exclusions.filter((item) => item.selected).map((item) => item.name)
     const reviews = words.length ? store.recipes.map((recipe) => reviewRecipe(recipe, words)) : []
     const usable = reviews.filter((review) => !review.avoided.length)
     const omitting = usable.filter((review) => review.omitted.length)

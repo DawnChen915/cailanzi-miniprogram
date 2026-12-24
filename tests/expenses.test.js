@@ -17,9 +17,9 @@ const expense = (number, fields) => ({ _id: recordId(number), householdId: 'home
 
 function createHome(collections = {}) {
   return createProductionCloud({
-    users: [{ _id: 'mom', status: 'active', nickname: '妈妈', householdId: 'home' }, { _id: 'dad', status: 'active', nickname: '爸爸', householdId: 'home' }, { _id: 'neighbor', status: 'active', nickname: '邻居', householdId: 'next-door' }],
-    households: [{ _id: 'home', name: '我家', status: 'active', ownerOpenId: 'mom', memberCount: 2 }, { _id: 'next-door', name: '隔壁', status: 'active', ownerOpenId: 'neighbor', memberCount: 1 }],
-    household_members: [member('mom', 'home', 'owner'), member('dad', 'home', 'member'), member('neighbor', 'next-door', 'owner')],
+    users: [{ _id: 'mom', status: 'active', nickname: '妈妈', householdId: 'home' }, { _id: 'neighbor', status: 'active', nickname: '邻居', householdId: 'next-door' }],
+    households: [{ _id: 'home', name: '我家', status: 'active', ownerOpenId: 'mom', memberCount: 1 }, { _id: 'next-door', name: '隔壁', status: 'active', ownerOpenId: 'neighbor', memberCount: 1 }],
+    household_members: [member('mom', 'home', 'owner'), member('neighbor', 'next-door', 'owner')],
     ...collections,
   })
 }
@@ -54,7 +54,7 @@ async function openReport({ phone }) {
   return page
 }
 
-test('买好了填上金额：清单划掉，花费进报告，家人看到同样的数', async () => {
+test('买好了填上金额：清单划掉，花费进报告，换一台手机看到同样的数', async () => {
   const cloud = createHome()
   assert.equal(cloud.collections.has('kitchen_expenses'), false)
   const mom = await openPhone(cloud)
@@ -73,21 +73,15 @@ test('买好了填上金额：清单划掉，花费进报告，家人看到同�
   await mom.phone.settle()
   assert.equal(cloud.rows('kitchen_states').find((row) => row._id === 'home').shopping.some((item) => bought.includes(item.id)), false)
 
-  const dad = await openPhone(cloud, 'dad')
-  const report = await openReport(dad)
+  const other = await openPhone(cloud)
+  const report = await openReport(other)
   assert.deepEqual([report.data.error, report.data.summary.totalText, report.data.summary.count, report.data.summary.averageText], ['', '52.30', 1, '52.30'])
   const day = report.data.calendarDays.find((item) => item.dateKey === today())
   assert.deepEqual([day.today, day.count, day.amountText], [true, 1, '52.30'])
-  dad.phone.tap(report, 'openDay', { date: today() })
-  await dad.phone.settle()
-  assert.deepEqual(report.data.rows.map((row) => [row.actorName, row.amountText]), [['妈妈', '52.30']])
+  other.phone.tap(report, 'openDay', { date: today() })
+  await other.phone.settle()
+  assert.deepEqual(report.data.rows.map((row) => row.amountText), ['52.30'])
   assert.match(report.data.rows[0].namesText, /五花肉/)
-
-  dad.phone.open('family')
-  await dad.phone.settle()
-  const { decorateActivities } = dad.phone.load('utils/family-activity.js')
-  const { householdStore } = dad.phone.load('services/household-store.js')
-  assert.ok(decorateActivities(householdStore.household.recentActivities, householdStore.household).some((item) => /^妈妈买了.*等\d+样|^妈妈买了/.test(item.text)))
 })
 
 test('不填金额也算一次，0 元是有效金额，填错了不会提交', async () => {
@@ -406,19 +400,19 @@ test('没有网络：不填金额照样划掉清单；填了金额先问，不�
   assert.equal(cloud.rows('kitchen_states').find((row) => row._id === 'home').shopping.some((item) => item.checked), false)
 })
 
-test('家人刚好改了勾选：不会把钱记到另一批菜上；改了别的不受影响', async () => {
+test('另一台手机刚好改了勾选：不会把钱记到另一批菜上；改了别的不受影响', async () => {
   const cloud = createHome()
   const mom = await openPhone(cloud)
   const shopping = await shopForDinner(mom)
   await mom.phone.settle()
-  const dad = await openPhone(cloud, 'dad')
-  const dadShopping = dad.phone.open('shopping')
+  const other = await openPhone(cloud)
+  const otherShopping = other.phone.open('shopping')
   await mom.phone.tap(shopping, 'finishShopping')
   mom.phone.tap(shopping, 'inputPurchaseAmount', {}, { value: '20' })
 
-  dad.store.saveShoppingItem({ name: '牛奶', quantity: 1, unit: '盒', category: 'dairy' })
-  await dad.phone.tap(dadShopping, 'toggleShopping', { id: dad.store.state.shopping.find((item) => item.checked).id })
-  await dad.phone.settle()
+  other.store.saveShoppingItem({ name: '牛奶', quantity: 1, unit: '盒', category: 'dairy' })
+  await other.phone.tap(otherShopping, 'toggleShopping', { id: other.store.state.shopping.find((item) => item.checked).id })
+  await other.phone.settle()
   await mom.phone.tap(shopping, 'finishPurchase')
   assert.match(mom.phone.toasts.at(-1), /勾选的食材已变化/)
   assert.equal(shopping.data.purchaseModalOpen, false)
@@ -426,8 +420,8 @@ test('家人刚好改了勾选：不会把钱记到另一批菜上；改了别�
   assert.ok(mom.store.state.shopping.some((item) => item.name === '牛奶'))
 
   await mom.phone.tap(shopping, 'finishShopping')
-  dad.store.saveShoppingItem({ name: '酸奶', quantity: 1, unit: '盒', category: 'dairy' })
-  await dad.phone.settle()
+  other.store.saveShoppingItem({ name: '酸奶', quantity: 1, unit: '盒', category: 'dairy' })
+  await other.phone.settle()
   await mom.phone.tap(shopping, 'finishPurchase')
   assert.equal(cloud.rows('kitchen_expenses').length, 1)
   const left = cloud.rows('kitchen_states').find((row) => row._id === 'home').shopping
@@ -528,9 +522,9 @@ test('别家的人看不到也写不进，停用的账号不能看', async () =>
   const options = { mode: 'year', period: '2026' }
   assert.equal((await cloud.call('neighbor', 'kitchen', { action: 'expenseReport', options })).data.recordCount, 0)
   for (const action of ['expenseReport', 'expenseRecords', 'completePurchase']) assert.match((await cloud.call('neighbor', 'kitchen', { action, householdId: 'home', options })).message, /已切换/)
-  cloud.collections.get('users').get('dad').status = 'disabled'
-  assert.equal((await cloud.call('dad', 'kitchen', { action: 'expenseReport', options })).success, false)
   assert.equal((await cloud.call('mom', 'kitchen', { action: 'expenseReport', options: { mode: 'month', period: '2026-13' } })).message, '报告日期无效')
+  cloud.collections.get('users').get('mom').status = 'disabled'
+  assert.equal((await cloud.call('mom', 'kitchen', { action: 'expenseReport', options })).success, false)
 })
 
 test('手机和云函数用同一份金额规则；核对清单不受中文排序影响', () => {

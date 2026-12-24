@@ -250,7 +250,7 @@ function collectionPatch(before = [], after = []) {
   }
 }
 
-// Builds an entity-level patch so family members do not overwrite unrelated rows.
+// Builds an entity-level patch so two devices do not overwrite unrelated rows.
 function buildStatePatch(before, after) {
   const pantry = collectionPatch(before && before.pantry, after && after.pantry)
   const shopping = collectionPatch(before && before.shopping, after && after.shopping)
@@ -443,8 +443,10 @@ function recipeMatchesQuery(recipe, query) {
   return matches(recipe.name) || (recipe.ingredients || []).some((item) => matches(item[1]))
 }
 
-// The cloud still lists a family's private recipes for phones on 2.1.0; this version no longer offers them.
-function withoutPrivateRecipes(recipes) { return recipes.filter((recipe) => !recipe.custom) }
+// The cloud still lists private recipes and people's own dish photos for phones on 2.1.0; this version shows neither.
+function catalogRecipes(recipes) {
+  return recipes.filter((recipe) => !recipe.custom).map(({ hasHouseholdImage, catalogImageFileId, ...recipe }) => (hasHouseholdImage ? { ...recipe, imageFileId: catalogImageFileId || '' } : recipe))
+}
 
 class KitchenStore {
   constructor() {
@@ -480,7 +482,7 @@ class KitchenStore {
     this.localDirty = Boolean(wx.getStorageSync(DIRTY_KEY))
     wx.setStorageSync(STORE_KEY, this.state)
     const cachedRecipes = wx.getStorageSync(RECIPES_KEY)
-    if (Array.isArray(cachedRecipes)) this.recipes = withoutPrivateRecipes(cachedRecipes)
+    if (Array.isArray(cachedRecipes)) this.recipes = catalogRecipes(cachedRecipes)
     this.emit()
     this.loadCloudData()
   }
@@ -531,6 +533,7 @@ class KitchenStore {
       const household = householdStore.household
       if (householdStore.state === 'ready' && household && household.id && household.id !== this.householdId) {
         this.householdId = household.id
+        this.adoptSplitEdits(household.splitFrom)
         const householdSaved = wx.getStorageSync(this.storeKey())
         const householdPatch = wx.getStorageSync(this.patchKey())
         if (householdSaved && typeof householdSaved === 'object') this.state = normalizeState(householdSaved)
@@ -545,7 +548,7 @@ class KitchenStore {
       let writes = this.cloudWrites
       const data = await callCloud('kitchen', 'bootstrap', { initialState: this.state })
       if (Array.isArray(data.recipes) && data.recipes.length) {
-        this.recipes = withoutPrivateRecipes(data.recipes)
+        this.recipes = catalogRecipes(data.recipes)
         wx.setStorageSync(RECIPES_KEY, this.recipes)
       }
       if (data.householdId && this.householdId && data.householdId !== this.householdId) {
@@ -556,7 +559,7 @@ class KitchenStore {
         this.localDirty = false
         shouldUploadLocal = false
         writes = this.cloudWrites
-        wx.showToast({ title: '家庭已切换，已刷新数据', icon: 'none' })
+        wx.showToast({ title: '厨房数据已刷新', icon: 'none' })
       } else if (data.householdId) {
         this.householdId = data.householdId
       }
@@ -687,8 +690,8 @@ class KitchenStore {
         if (this.pendingPatch) wx.setStorageSync(this.patchKey(), this.pendingPatch)
       }
       this.cloudReady = false
-      this.setSync('offline', householdChanged ? '家庭厨房正在切换' : '同步失败，已保存在本机', getErrorMessage(error))
-      if (householdChanged) wx.showToast({ title: '家庭已切换，请重新操作', icon: 'none' })
+      this.setSync('offline', householdChanged ? '正在刷新厨房数据' : '同步失败，已保存在本机', householdChanged ? '' : getErrorMessage(error))
+      if (householdChanged) wx.showToast({ title: '厨房数据已刷新，请重新操作', icon: 'none' })
       else if (showToast) wx.showToast({ title: '云端暂不可用', icon: 'none' })
     } finally {
       this.savingCloud = false
@@ -705,21 +708,15 @@ class KitchenStore {
   patchKey() { return this.householdId ? `${PATCH_KEY}:${this.householdId}` : PATCH_KEY }
   purchaseKey() { return this.householdId ? `${PURCHASE_KEY}:${this.householdId}` : PURCHASE_KEY }
 
-  // Switches local caches after accepting or leaving a household.
-  switchHousehold() {
-    const household = householdStore.household
-    this.householdId = household && household.id ? household.id : ''
-    const saved = wx.getStorageSync(this.storeKey())
-    this.state = normalizeState(saved || defaultState())
-    this.localBaseline = clone(this.state)
-    this.pendingPatch = wx.getStorageSync(this.patchKey()) || null
-    this.localDirty = Boolean(this.pendingPatch)
-    this.cloudReady = false
-    this.loadingCloud = false
-    this.lastCloudLoadAt = 0
-    this.initialized = true
-    this.emit()
-    return this.loadCloudData()
+  // Leaving a shared kitchen gives this person a copy under a new ID. Edits made offline before that move along, once.
+  adoptSplitEdits(from) {
+    if (!from || wx.getStorageSync(this.storeKey())) return
+    ;[STORE_KEY, DIRTY_KEY, PATCH_KEY].forEach((key) => {
+      const value = wx.getStorageSync(`${key}:${from}`)
+      if (!value) return
+      wx.setStorageSync(`${key}:${this.householdId}`, value)
+      wx.removeStorageSync(`${key}:${from}`)
+    })
   }
 
   metrics() {
@@ -776,7 +773,6 @@ class KitchenStore {
       return {
         ...recipe,
         ...meta,
-        ...householdStore.wishMeta(recipe.id),
         slot: classifyRecipe(recipe),
         light: (recipe.dietaryTags || []).includes('light'),
         slotLabel: SLOT_LABELS[classifyRecipe(recipe)],
@@ -1039,22 +1035,6 @@ class KitchenStore {
     this.persist()
   }
 
-  // Applies a family-visible image override to a public recipe in the local catalog after cloud authorization.
-  async saveHouseholdRecipeImage(recipeId, imageFileId) {
-    const saved = await callCloud('kitchen', 'saveHouseholdRecipeImage', { recipeId, imageFileId })
-    this.recipes = this.recipes.map((recipe) => recipe.id === recipeId ? { ...recipe, ...saved } : recipe)
-    this.emit()
-    return saved
-  }
-
-  // Removes the family image override while retaining a possible catalog-owned default image.
-  async deleteHouseholdRecipeImage(recipeId) {
-    const saved = await callCloud('kitchen', 'deleteHouseholdRecipeImage', { recipeId })
-    this.recipes = this.recipes.map((recipe) => recipe.id === recipeId ? { ...recipe, ...saved } : recipe)
-    this.emit()
-    return saved
-  }
-
   // Replaces recipe-generated rows with tonight's needs while keeping manual rows and items already ticked off.
   setDinnerShopping(items) {
     const manualItems = this.state.shopping.filter(isManualShopping)
@@ -1178,7 +1158,7 @@ class KitchenStore {
   async submitPurchase({ operationId, householdId, fingerprint, ids, attempt = 1, amount = '', addToPantry = false }) {
     parseAmountCents(amount)
     if (!await this.uploadPending()) throw Object.assign(new Error('没连上云端，请稍后再试'), { offline: true })
-    if (householdId && householdId !== this.householdId) throw new Error('家庭厨房已切换，请重新核对清单')
+    if (householdId && householdId !== this.householdId) throw new Error('厨房数据已刷新，请重新核对清单')
     const sentHouseholdId = this.householdId
     const revision = this.localRevision
     const send = () => callCloud('kitchen', 'completePurchase', {
@@ -1198,7 +1178,7 @@ class KitchenStore {
         if (purchaseFingerprint(this.state.shopping) !== fingerprint) throw error
         return send()
       })
-      if (sentHouseholdId !== this.householdId) throw new Error('家庭厨房已切换，请重新核对清单')
+      if (sentHouseholdId !== this.householdId) throw new Error('厨房数据已刷新，请重新核对清单')
       // Kitchen functions deployed before expense records return the bare state: the list is done, the cost is not saved.
       const recorded = Boolean(result && result.state)
       const state = recorded ? result.state : result
@@ -1240,7 +1220,6 @@ class KitchenStore {
     return {
       ...recipe,
       ...preferenceStore.recipeMeta(recipe),
-      ...householdStore.wishMeta(recipe.id),
       selected,
       slotLabel: SLOT_LABELS[classifyRecipe(recipe)],
       servings: recipe.base,

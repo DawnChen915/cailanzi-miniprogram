@@ -372,19 +372,6 @@
   margin-bottom: 26rpx;
 }
 
-.detail-meta .household-image-label { color: #8b4f31; background: #fbefe7; }
-
-.household-image-row {
-  display: flex;
-  gap: 26rpx;
-  margin: -10rpx 2rpx 22rpx;
-  color: #176b35;
-  font-size: 21rpx;
-  font-weight: 800;
-}
-
-.household-image-row .delete { color: #b44134; }
-
 .detail-meta text {
   padding: 9rpx 16rpx;
   border-radius: 22rpx;
@@ -409,26 +396,6 @@
   gap: 12rpx;
   margin: -6rpx 0 26rpx;
 }
-
-.wish-banner {
-  min-height: 88rpx;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18rpx;
-  margin-bottom: 24rpx;
-  padding: 16rpx 20rpx;
-  border: 1rpx solid #eadedb;
-  border-radius: 18rpx;
-  background: #fcf7f5;
-  text-align: left;
-}
-
-.wish-banner.active { border-color: #dfaaa1; background: #fceae7; }
-.wish-banner-title,.wish-banner-copy { display: block; text-align: left; }
-.wish-banner-title { color: #483a37; font-size: 23rpx; font-weight: 800; }
-.wish-banner-copy { margin-top: 5rpx; color: #897873; font-size: 19rpx; }
-.wish-banner-action { flex: 0 0 auto; color: #b44134; font-size: 21rpx; font-weight: 800; }
 
 .preference-action {
   min-height: 54rpx;

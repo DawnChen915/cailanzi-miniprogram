@@ -52,7 +52,7 @@
     <view class="detail-head"><text>{{selectedDateLabel}}买菜</text><view class="detail-close" role="button" aria-label="关闭当天明细" bindtap="closeDetails">×</view></view>
     <view class="detail-total"><text>{{selectedDaySummary.recordedCount ? '¥' + selectedDaySummary.totalText : (selectedDaySummary.count ? '没填金额' : '没有花费')}}</text><text wx:if="{{selectedDaySummary.count}}">买了 {{selectedDaySummary.count}} 次{{selectedDaySummary.missingCount ? '，' + selectedDaySummary.missingCount + ' 次没填金额' : ''}}</text></view>
     <scroll-view scroll-y class="detail-scroll">
-      <view wx:for="{{rows}}" wx:key="id" class="expense-row"><view class="expense-copy"><text class="record-date">{{item.actorName}}</text><text class="record-names">{{item.namesText}}</text></view><text class="record-amount {{item.hasAmount ? '' : 'missing'}}">{{item.hasAmount ? '¥' + item.amountText : '没填金额'}}</text></view>
+      <view wx:for="{{rows}}" wx:key="id" class="expense-row"><view class="expense-copy"><text class="record-names">{{item.namesText}}</text></view><text class="record-amount {{item.hasAmount ? '' : 'missing'}}">{{item.hasAmount ? '¥' + item.amountText : '没填金额'}}</text></view>
       <text wx:if="{{!rows.length && !loadingRecords && !detailError}}" class="empty-copy">这天没有买菜记录。</text>
       <text wx:if="{{loadingRecords}}" class="empty-copy">正在加载明细…</text>
       <view wx:if="{{detailError}}" class="detail-error"><text>{{detailError}}</text><view class="retry-control" role="button" bindtap="retryRecords">重试</view></view>

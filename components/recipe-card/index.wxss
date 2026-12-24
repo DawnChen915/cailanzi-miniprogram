@@ -84,7 +84,6 @@
 .main-text { display: block; margin-top: 8rpx; overflow: hidden; color: #777f79; font-size: 19rpx; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .card.selected .main-text { color: #466d54; }
 
-.wish-control,
 .select-control {
   position: absolute;
   z-index: 4;
@@ -96,36 +95,10 @@
   border-radius: 50%;
 }
 
-.wish-control {
-  top: 14rpx;
-  left: 14rpx;
-  background: rgba(255, 253, 247, 0.94);
-  box-shadow: 0 6rpx 16rpx rgba(27, 38, 30, 0.13);
-}
-
-.wish-control.active { background: #fff0eb; }
 .select-control { right: 18rpx; bottom: 28rpx; background: #f2eee2; box-shadow: 0 6rpx 16rpx rgba(43, 64, 48, 0.1); }
 .select-control.selected { background: #176b42; box-shadow: 0 8rpx 20rpx rgba(23, 107, 66, 0.24); }
-.wish-control image,
 .select-control image { width: 28rpx; height: 28rpx; display: block; }
-.wish-control image { filter: brightness(0) saturate(100%) invert(45%) sepia(29%) saturate(1182%) hue-rotate(321deg) brightness(92%); }
 .select-control image { filter: brightness(0) saturate(100%) invert(36%) sepia(29%) saturate(735%) hue-rotate(92deg) brightness(83%); }
 .select-control.selected image { filter: brightness(0) invert(1); }
-
-.wish-count {
-  position: absolute;
-  top: -4rpx;
-  right: -4rpx;
-  min-width: 26rpx;
-  height: 26rpx;
-  padding: 0 5rpx;
-  border: 2rpx solid #fff;
-  border-radius: 15rpx;
-  color: #fff;
-  background: #b9473b;
-  font-size: 15rpx;
-  line-height: 26rpx;
-  text-align: center;
-}
 
 .select-hover { opacity: 0.76; }

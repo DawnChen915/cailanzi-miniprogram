@@ -300,7 +300,15 @@ function shoppingItemsFor(recipes, servings) {
   return Array.from(merged.values()).map((item) => ({ ...item, quantity: friendlyQuantity(item.quantity, item.unit) }))
 }
 
+// Says how many people picked a dish. Nobody types a name, so only this person can be told apart.
+function wantedText(names = []) {
+  const others = names.filter((name) => name !== '我').length
+  if (others === names.length) return others ? `${others} 位家人想吃` : ''
+  return others ? `我和 ${others} 位家人想吃` : '我想吃'
+}
+
 module.exports = {
+  wantedText,
   SLOT_LABELS,
   classifyRecipe,
   slotsFor,

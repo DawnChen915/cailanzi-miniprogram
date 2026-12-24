@@ -8,7 +8,6 @@
       <text class="section-copy">家里任何一个人设了，全家的菜单都会避开。</text>
       <view class="chip-grid"><view wx:for="{{exclusions}}" wx:key="name" class="chip {{item.selected ? 'selected' : ''}}" data-name="{{item.name}}" bindtap="toggleExclusion">{{item.selected ? '✓ ' : ''}}{{item.name}}</view></view>
       <view class="custom-row"><input maxlength="20" value="{{customIngredient}}" placeholder="添加其他食材" bindinput="inputCustom" bindconfirm="addCustom" /><view class="add-custom" bindtap="addCustom">添加</view></view>
-      <text wx:if="{{familyText}}" class="section-note">家人还设了：{{familyText}}</text>
       <text wx:if="{{effectText}}" class="section-note">{{effectText}}</text>
       <text wx:if="{{garnishText}}" class="section-note">{{garnishText}}</text>
     </view>

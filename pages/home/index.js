@@ -1,6 +1,5 @@
 const { store } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
-const { householdStore } = require('../../services/household-store')
 const { preferenceStore } = require('../../services/preference-store')
 const { dinnerStore } = require('../../services/dinner-store')
 const { reminderStore } = require('../../services/reminder-store')
@@ -37,14 +36,13 @@ Page({
   onLoad(options = {}) {
     showShareMenu()
     this.setData({ headerPaddingTop: getHeaderPaddingTop() })
-    this.unsubscribes = [store, householdStore, dinnerStore, reminderStore].map((source) => source.subscribe(() => this.refresh()))
+    this.unsubscribes = [store, dinnerStore, reminderStore].map((source) => source.subscribe(() => this.refresh()))
     // Reminders sent before the pantry left the tab bar still open this page.
     if (options.from === 'expiry-reminder') wx.navigateTo({ url: '/pages/pantry/index' })
   },
 
   onShow() {
     dinnerStore.init()
-    householdStore.refresh()
     authStore.init().then(() => reminderStore.refresh())
     this.refresh()
   },
@@ -61,8 +59,7 @@ Page({
   onPullDownRefresh() {
     Promise.all([
       store.recipes.length ? null : store.loadCloudData(),
-      householdStore.refresh({ force: true }),
-      // Someone at home may just have added something they cannot eat.
+      // This person may just have changed what they avoid on another phone.
       preferenceStore.refresh({ force: true }),
       dinnerStore.refresh(),
     ]).finally(() => wx.stopPullDownRefresh())
@@ -170,7 +167,7 @@ Page({
     dinnerStore.refresh()
   },
 
-  // Forwards tonight's table; relatives open it and choose dishes without joining the household.
+  // Forwards tonight's table; relatives open it and choose dishes without typing anything.
   onShareAppMessage() {
     const share = dinnerStore.prepareShare()
     if (!share) return createShareAppMessage({ title: '今晚吃什么？打开就有一桌菜', path: '/pages/home/index' })

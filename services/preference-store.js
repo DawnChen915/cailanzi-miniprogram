@@ -6,7 +6,7 @@ const STORAGE_KEY = 'cailanzi_recipe_preferences_v1'
 const CLOUD_CACHE_TTL_MS = 5 * 60 * 1000
 
 function defaults() {
-  return { favoriteIds: [], hiddenIds: [], likedIds: [], dislikedIds: [], excludedIngredients: [], familyExcludedIngredients: [], preferredMaxTime: 45, historySummary: {} }
+  return { favoriteIds: [], hiddenIds: [], likedIds: [], dislikedIds: [], excludedIngredients: [], preferredMaxTime: 45, historySummary: {} }
 }
 
 class PreferenceStore {
@@ -67,15 +67,10 @@ class PreferenceStore {
   async rateRecipe(recipeId, reaction) { return this.save(await callCloud('recommendations', 'rateRecipe', { recipeId, reaction })) }
   async saveDietary(payload) { return this.save(await callCloud('recommendations', 'saveDietary', { payload })) }
 
-  // Everything the household avoids: this person's own list plus what the others at home have set.
-  exclusions() {
-    return Array.from(new Set(this.data.excludedIngredients.concat(this.data.familyExcludedIngredients || [])))
-  }
-
   recipeMeta(recipe) {
     const id = recipe && recipe.id
     const history = this.data.historySummary[id] || {}
-    const { avoided, omitted, omittedIds } = reviewRecipe(recipe, this.exclusions())
+    const { avoided, omitted, omittedIds } = reviewRecipe(recipe, this.data.excludedIngredients)
     return {
       favorite: this.data.favoriteIds.includes(id),
       hidden: this.data.hiddenIds.includes(id),

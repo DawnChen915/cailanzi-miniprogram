@@ -11,7 +11,6 @@ const TABLES_COLLECTION = 'dinner_tables'
 const VOTES_COLLECTION = 'dinner_votes'
 const tables = db.collection(TABLES_COLLECTION)
 const votes = db.collection(VOTES_COLLECTION)
-const households = db.collection('households')
 const members = db.collection('household_members')
 const users = db.collection('users')
 const admins = db.collection('admins')
@@ -108,14 +107,14 @@ async function readVotes(tableId) {
   return readList(votes.where({ tableId }).limit(MAX_VOTERS))
 }
 
-// Counts wishes per dish and exposes nicknames only; open ids never leave the server.
+// Counts wishes per dish. Voters stay anonymous: neither names nor open ids leave the server.
 function summarizeVotes(records, candidateIds, openId) {
   const allowed = new Set(candidateIds)
   const byDish = {}
   records.forEach((record) => {
     ;(record.recipeIds || []).filter((id) => allowed.has(id)).forEach((id) => {
       if (!byDish[id]) byDish[id] = []
-      byDish[id].push(record.openId === openId ? '我' : safeText(record.nickname, '', 20) || '家人')
+      byDish[id].push(record.openId === openId ? '我' : '家人')
     })
   })
   return { voterCount: records.length, byDish }
@@ -179,27 +178,6 @@ async function readRecipes(ids) {
   return ids.map((id) => byId.get(id)).filter(Boolean)
 }
 
-async function writeDecidedActivity(table, openId, recipes) {
-  try {
-    const user = await readDocument(users, openId)
-    await db.collection('family_activities').doc(`dinner_${table._id}`).set({
-      data: {
-        householdId: table.householdId,
-        actorOpenId: openId,
-        actorName: safeText(user && user.nickname, '', 20) || '家庭成员',
-        type: 'dinner_decided',
-        detail: '',
-        recipeIds: table.dishes,
-        recipeNames: recipes.filter((recipe) => table.dishes.includes(recipe._id)).map((recipe) => safeText(recipe.name, '一道菜', 30)),
-        targetDate: table.date,
-        createdAt: db.serverDate(),
-      },
-    })
-  } catch (error) {
-    console.warn('dinner activity write failed', error)
-  }
-}
-
 // Upserts the single table a household has per day; the share token is appended so older links keep working.
 async function saveTonight(openId, payload = {}) {
   const householdId = await householdIdFor(openId)
@@ -248,7 +226,6 @@ async function saveTonight(openId, payload = {}) {
     await reference.set({ data })
     return { _id: tableId, ...data }
   }))
-  if (status === 'decided') await writeDecidedActivity(saved, openId, recipes)
   return householdTable(saved, openId)
 }
 
@@ -262,12 +239,10 @@ async function tableByToken(tokenInput) {
 
 // Serves a shared table to anyone holding the link; recipe names come from the host's catalog.
 async function openTable(openId, token) {
-  const caller = await readCaller(openId)
+  await readCaller(openId)
   const table = await tableByToken(token)
   const view = await publicTable(table, openId)
-  const [host, household, myHouseholdId, recipes, mine] = await Promise.all([
-    readDocument(users, table.hostOpenId),
-    readDocument(households, table.householdId),
+  const [myHouseholdId, recipes, mine] = await Promise.all([
     householdIdFor(openId),
     readRecipes(view.candidates),
     readDocument(votes, voteIdFor(table._id, openId)),
@@ -277,7 +252,6 @@ async function openTable(openId, token) {
     expired: table.date !== chinaDateKey(),
     isHost: table.hostOpenId === openId,
     isMember: table.householdId === myHouseholdId,
-    hostName: safeText(host && host.nickname, '', 20) || safeText(household && household.name, '', 20) || '家人',
     recipes: recipes.map((recipe) => ({
       id: recipe._id,
       name: safeText(recipe.name, '一道菜', 30),
@@ -289,11 +263,11 @@ async function openTable(openId, token) {
     mine: {
       voted: Boolean(mine),
       recipeIds: mine && mine.recipeIds || [],
-      nickname: safeText(mine && mine.nickname, '', 20) || safeText(caller && caller.nickname, '', 20),
     },
   }
 }
 
+// Stores the chosen dishes and nothing the visitor typed; every dish comes from the published catalog.
 async function vote(openId, payload = {}) {
   await readCaller(openId)
   const table = await tableByToken(payload.token)
@@ -316,7 +290,6 @@ async function vote(openId, payload = {}) {
       date: table.date,
       openId,
       isMember,
-      nickname: safeText(payload.nickname, '', 20),
       recipeIds,
       createdAt: current && current.createdAt || db.serverDate(),
       updatedAt: db.serverDate(),

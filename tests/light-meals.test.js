@@ -156,10 +156,8 @@ test('把完整一餐加到已有的一桌：可以只吃它、都留着，或�
 
 test('家人想吃完整一餐时，“换上”同样会先问', async () => {
   const { phone, home, dinner } = await openPhone(createProductionCloud())
-  const { householdStore } = phone.load('services/household-store.js')
   dinner.update({ dishes: TABLE })
-  await householdStore.toggleWish(SOBA, true)
-  await phone.settle()
+  dinner.update({ votes: { voterCount: 1, byDish: { [SOBA]: ['家人'] } } })
   assert.deepEqual(home.data.wanted.map((dish) => dish.id), [SOBA])
   const done = phone.tap(home, 'takeWanted', { id: SOBA })
   phone.modals.at(-1).success({ confirm: true })

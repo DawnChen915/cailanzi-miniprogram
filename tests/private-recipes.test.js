@@ -44,7 +44,7 @@ test('以前建过私房菜的家庭：新版看不到，收藏、菜单和手�
     const { phone, home, kitchen, dinner, preference } = await openPhone(cloud, storage)
     await preference.toggleFavorite(OLD._id, true)
     await preference.toggleFavorite('beer-duck', true)
-    const pages = ['recipes', 'shopping', 'preferences', 'family'].map((name) => phone.open(name))
+    const pages = ['recipes', 'shopping', 'preferences'].map((name) => phone.open(name))
     await phone.settle()
     assert.equal(kitchen.findRecipe(OLD._id), undefined)
     assert.equal(storage.get('cailanzi-mini-recipes-v1').some((recipe) => recipe.custom), false)
