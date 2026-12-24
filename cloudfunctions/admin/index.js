@@ -2,10 +2,12 @@ const cloud = require('wx-server-sdk')
 const crypto = require('crypto')
 const fs = require('fs')
 const path = require('path')
+const { createSecurity, isMissingDocument, isMissingCollection } = require('./security')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 
 const db = cloud.database()
+const security = createSecurity(db)
 const admins = db.collection('admins')
 const users = db.collection('users')
 const orders = db.collection('orders')
@@ -180,12 +182,6 @@ async function removeUploadedRecipeCovers(uploaded, protectedFileIds = []) {
   }
 }
 
-function isMissingCollection(error) {
-  return /-502005|DATABASE_COLLECTION_NOT_EXIST|Db or Table not exist|database collection not exists/i.test(
-    error && (error.message || error.errMsg) || '',
-  )
-}
-
 // Creates the release-run collection on first use, then persists the pre-switch rollback snapshot.
 async function createRecipeCoverRun(runId, data) {
   try {
@@ -295,10 +291,6 @@ async function rollbackRecipeCoversV2(runIdInput) {
   return { runId, restored: run.previousImages.length }
 }
 
-function isMissingDocument(error) {
-  return /does not exist|not exist|DATABASE_REQUEST_FAILED/i.test(error && (error.message || error.errMsg) || '')
-}
-
 async function requireAdmin(openId) {
   const admin = await findAdmin(openId)
   if (admin) {
@@ -368,8 +360,10 @@ function validateRecipe(payload = {}) {
 
 exports.main = async (event = {}) => {
   const { OPENID } = cloud.getWXContext()
+  if (!OPENID) return { success: false, message: '无法识别当前微信用户' }
 
   try {
+    await security.guard(OPENID, 'admin', event.action, event)
     if (event.action === 'whoAmI') {
       return { success: true, data: { openId: OPENID, admin: Boolean(await findAdmin(OPENID)) } }
     }
@@ -412,6 +406,6 @@ exports.main = async (event = {}) => {
     throw new Error('不支持的管理员操作')
   } catch (error) {
     console.error('admin function failed', error)
-    return { success: false, message: error.message || '管理员云服务暂时不可用' }
+    return { success: false, message: error.message || '管理员云服务暂时不可用', code: error.code, retryAfterSeconds: error.retryAfterSeconds }
   }
 }

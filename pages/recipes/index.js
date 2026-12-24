@@ -1,4 +1,4 @@
-1const { store, units } = require('../../services/kitchen-store')
+const { store, units } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
 const { preferenceStore } = require('../../services/preference-store')
 const { householdStore } = require('../../services/household-store')
@@ -7,6 +7,7 @@ const { callCloud } = require('../../utils/cloud')
 const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
 const { showShareMenu, createShareAppMessage, createShareTimeline } = require('../../utils/share')
 const { withCover, coverFileIds } = require('../../utils/recipe-view')
+const { askMealChoice } = require('../../utils/meal-choice')
 const { resolveCloudImageUrls } = require('../../utils/cloud-image-urls')
 
 // Formats only the existing per-person calorie field so card metadata never falls back to cooking time.
@@ -16,8 +17,22 @@ function recipeCalorieText(recipe) {
   return `${recipe.caloriesEstimated ? '约 ' : ''}${Math.round(calories)} 千卡/人`
 }
 
+// Only light recipes come with reviewed figures; everything else shows the rough calorie estimate alone.
+function nutritionView({ nutrition, dishKind }) {
+  if (!nutrition) return null
+  return {
+    items: [
+      { label: '热量', value: nutrition.energyKcal, unit: '千卡' },
+      { label: '蛋白质', value: nutrition.proteinG, unit: '克' },
+      { label: '碳水', value: nutrition.carbohydrateG, unit: '克' },
+      { label: '脂肪', value: nutrition.fatG, unit: '克' },
+    ],
+    note: `按配方估算，已算上油和酱料${dishKind === 'dish' ? '，只算这一道菜' : ''}。数据来源：${nutrition.sourceLabel}`,
+  }
+}
+
 function decorateRecipe(recipe) {
-  return recipe ? { ...withCover(recipe), calorieText: recipeCalorieText(recipe) } : null
+  return recipe ? { ...withCover(recipe), calorieText: recipeCalorieText(recipe), nutritionView: nutritionView(recipe) } : null
 }
 
 function emptyCustomForm() {
@@ -180,6 +195,13 @@ Page({
     if (!await authStore.requirePermission('kitchen:write')) return
     const id = event.detail && event.detail.id ? event.detail.id : event.currentTarget.dataset.id
     try {
+      const choice = dinnerStore.needsMealChoice(id) ? await askMealChoice(store.findRecipe(id).name) : 'keep'
+      if (!choice) return
+      if (choice === 'only') {
+        dinnerStore.serveOnly(id)
+        wx.showToast({ title: '今晚只吃它', icon: 'none' })
+        return
+      }
       wx.showToast({ title: dinnerStore.toggleDish(id) ? '已加入今晚' : '已移出今晚', icon: 'none' })
     } catch (error) {
       wx.showToast({ title: error.message, icon: 'none' })

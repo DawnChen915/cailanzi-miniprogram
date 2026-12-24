@@ -7,6 +7,7 @@ const { reminderStore } = require('../../services/reminder-store')
 const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
 const { showShareMenu, createShareAppMessage, createShareTimeline } = require('../../utils/share')
 const { withCover, coverFileIds } = require('../../utils/recipe-view')
+const { askMealChoice } = require('../../utils/meal-choice')
 const { resolveCloudImageUrls } = require('../../utils/cloud-image-urls')
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
@@ -120,7 +121,11 @@ Page({
     this.closeDetail()
     return this.edit(() => dinnerStore.toggleDish(id))
   },
-  takeWanted(event) { return this.edit(() => dinnerStore.takeWanted(event.currentTarget.dataset.id)) },
+  async takeWanted(event) {
+    const { id } = event.currentTarget.dataset
+    const choice = dinnerStore.needsMealChoice(id) ? await askMealChoice(store.findRecipe(id).name) : 'keep'
+    return choice && this.edit(() => (choice === 'only' ? dinnerStore.serveOnly(id) : dinnerStore.takeWanted(id)))
+  },
   followVotes() { return this.edit(() => dinnerStore.followVotes()) },
   reopen() { return this.edit(() => dinnerStore.reopen()) },
 

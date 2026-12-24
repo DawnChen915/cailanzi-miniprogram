@@ -1,9 +1,11 @@
 const cloud = require('wx-server-sdk')
 const crypto = require('crypto')
+const { createSecurity, isMissingDocument } = require('./security')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 
 const db = cloud.database()
+const security = createSecurity(db)
 const preferences = db.collection('recipe_preferences')
 const history = db.collection('cooking_history')
 const members = db.collection('household_members')
@@ -18,10 +20,6 @@ function safeText(value, fallback = '', maxLength = 80) {
 
 function safeIds(value, max = 100) {
   return Array.isArray(value) ? Array.from(new Set(value.slice(0, max).map((id) => safeText(id, '', 120)).filter(Boolean))) : []
-}
-
-function isMissingDocument(error) {
-  return /does not exist|not exist|DATABASE_REQUEST_FAILED/i.test(error && (error.message || error.errMsg) || '')
 }
 
 async function readDocument(collection, id) {
@@ -128,6 +126,8 @@ async function saveDietary(openId, payload = {}) {
 
 // Records cooking and its family activity atomically, then clears fulfilled wishes for today.
 async function recordCooking(openId, payload = {}) {
+  const operationId = safeText(payload.operationId, '', 100)
+  if (!operationId) throw new Error('做饭记录编号无效')
   const householdId = await householdIdFor(openId)
   const recipeIds = safeIds(payload.recipeIds, 20)
   if (!recipeIds.length) throw new Error('没有可记录的菜谱')
@@ -138,7 +138,6 @@ async function recordCooking(openId, payload = {}) {
   if (!validIds.length) throw new Error('菜谱不存在')
   const user = await readDocument(users, openId)
   const targetDate = chinaDateKey()
-  const operationId = safeText(payload.operationId, `${Date.now()}-${crypto.randomBytes(8).toString('hex')}`, 100)
   const recordId = crypto.createHash('sha256').update(`${householdId}:${openId}:${operationId}`).digest('hex')
   const fulfilledWishes = await wishes.where({ householdId, targetDate, recipeId: db.command.in(validIds) }).limit(100).get()
   await db.runTransaction(async (transaction) => {
@@ -165,6 +164,7 @@ exports.main = async (event = {}) => {
   const { OPENID } = cloud.getWXContext()
   if (!OPENID) return { success: false, message: '无法识别当前微信用户' }
   try {
+    await security.guard(OPENID, 'recommendations', event.action, event)
     await requireActiveUser(OPENID)
     if (event.action === 'bootstrap') return { success: true, data: await bootstrap(OPENID) }
     if (event.action === 'toggleFavorite') return { success: true, data: await toggleInList(OPENID, 'favoriteIds', event.recipeId, event.enabled === true) }
@@ -175,6 +175,6 @@ exports.main = async (event = {}) => {
     throw new Error('不支持的推荐操作')
   } catch (error) {
     console.error('recommendations function failed', error)
-    return { success: false, message: error.message || '偏好服务暂时不可用' }
+    return { success: false, message: error.message || '偏好服务暂时不可用', code: error.code, retryAfterSeconds: error.retryAfterSeconds }
   }
 }

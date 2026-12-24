@@ -1,9 +1,11 @@
 const cloud = require('wx-server-sdk')
 const crypto = require('crypto')
+const { createSecurity, isMissingDocument } = require('./security')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 
 const db = cloud.database()
+const security = createSecurity(db)
 const households = db.collection('households')
 const members = db.collection('household_members')
 const invites = db.collection('household_invites')
@@ -17,10 +19,6 @@ const customRecipeCollection = db.collection('custom_recipes')
 
 function safeText(value, fallback = '', maxLength = 40) {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : fallback
-}
-
-function isMissingDocument(error) {
-  return /does not exist|not exist|DATABASE_REQUEST_FAILED/i.test(error && (error.message || error.errMsg) || '')
 }
 
 function defaultState() {
@@ -284,6 +282,7 @@ async function createInvite(openId) {
 }
 
 async function validInvite(token) {
+  if (typeof token !== 'string' || !/^[a-f0-9]{36}$/.test(token)) throw new Error('邀请已失效')
   const invite = await readDocument(invites, safeText(token, '', 80))
   if (!invite || invite.status !== 'active') throw new Error('邀请已失效')
   if (new Date(invite.expiresAt).getTime() < Date.now()) throw new Error('邀请已过期')
@@ -326,9 +325,11 @@ async function invalidateHouseholdInvite(householdId) {
 }
 
 async function acceptInvite(openId, token) {
-  const { invite, household } = await validInvite(token)
   const current = await activeMember(openId)
-  if (current && current.householdId === invite.householdId) return publicHousehold(openId)
+  // A phone that lost the reply asks again after the invite may already be used up.
+  const issued = /^[a-f0-9]{36}$/.test(token) ? await readDocument(invites, token) : null
+  if (current && issued && current.householdId === issued.householdId) return publicHousehold(openId)
+  const { invite } = await validInvite(token)
   if (current && current.role === 'owner' && await memberCount(current.householdId) > 1) throw new Error('请先转让户主或移除其他成员')
   const safeToken = safeText(token, '', 80)
   // Revalidates and consumes invite capacity atomically with the membership switch.
@@ -427,6 +428,10 @@ async function transferOwner(openId, memberOpenId) {
   const target = await activeMember(targetOpenId)
   if (!target || target.householdId !== membership.householdId) throw new Error('成员不存在')
   await db.runTransaction(async (transaction) => {
+    const owner = (await transaction.collection('household_members').doc(openId).get()).data
+    const nextOwner = (await transaction.collection('household_members').doc(targetOpenId).get()).data
+    if (!owner || owner.status !== 'active' || owner.role !== 'owner' || owner.householdId !== membership.householdId) throw new Error('当前账号已不是户主，请刷新后重试')
+    if (!nextOwner || nextOwner.status !== 'active' || nextOwner.householdId !== membership.householdId) throw new Error('成员已变化，请刷新后重试')
     await transaction.collection('household_members').doc(targetOpenId).update({ data: { role: 'owner', updatedAt: db.serverDate() } })
     await transaction.collection('household_members').doc(openId).update({ data: { role: 'member', updatedAt: db.serverDate() } })
     await transaction.collection('households').doc(membership.householdId).update({ data: { ownerOpenId: targetOpenId, updatedAt: db.serverDate() } })
@@ -449,6 +454,7 @@ exports.main = async (event = {}) => {
   const { OPENID } = cloud.getWXContext()
   if (!OPENID) return { success: false, message: '无法识别当前微信用户' }
   try {
+    await security.guard(OPENID, 'household', event.action, event)
     const currentUser = await requireActiveUser(OPENID)
     if (event.action === 'bootstrap') return { success: true, data: await publicHousehold(OPENID, { currentUser }) }
     if (event.action === 'createInvite') return { success: true, data: await createInvite(OPENID) }
@@ -462,6 +468,6 @@ exports.main = async (event = {}) => {
     throw new Error('不支持的家庭操作')
   } catch (error) {
     console.error('household function failed', error)
-    return { success: false, message: error.message || '家庭服务暂时不可用' }
+    return { success: false, message: error.message || '家庭服务暂时不可用', code: error.code, retryAfterSeconds: error.retryAfterSeconds }
   }
 }

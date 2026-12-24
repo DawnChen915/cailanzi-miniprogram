@@ -258,7 +258,7 @@ Page({
 
   async openAdd() {
     if (!await authStore.requirePermission('kitchen:write')) return
-    this.setData({ modalOpen: true, modalTitle: '添加食材', editingPantryId: '', form: emptyForm(), formAdvancedOpen: false, formUnitWeightVisible: false, formUnitWeightHint: '', formCategoryLabel: '蔬菜', formLocationLabel: '冷藏' })
+    this.setData({ modalOpen: true, modalTitle: '添加食材', editingPantryId: '', formCategoryLabel: '蔬菜', ...storageFormState(emptyForm()) })
   },
 
   async openQuickSetup() {
@@ -466,7 +466,20 @@ Page({
     if (!await authStore.requirePermission('kitchen:write')) return
     const item = store.findPantry(event.currentTarget.dataset.id)
     if (!item) return wx.showToast({ title: '食材不存在', icon: 'none' })
-    const formState = unitWeightFormState({ name: item.name, quantity: item.quantity, unit: item.unit, unitWeight: item.unitWeight || 0, category: item.category, location: item.location, expireDate: item.expireDate || '', threshold: item.threshold || 0 })
+    const hasStructuredShelfLife = Boolean(item.productionDate && item.shelfLifeValue && item.shelfLifeUnit)
+    const form = {
+      name: item.name,
+      quantity: Object.prototype.hasOwnProperty.call(item, 'quantity') && Number(item.quantity) > 0 ? String(item.quantity) : '1',
+      unit: units.includes(item.unit) ? item.unit : '个',
+      category: item.category,
+      storageMethod: item.storageMethod || item.location,
+      stockedAt: item.stockedAt || todayText(),
+      productionDate: hasStructuredShelfLife ? item.productionDate : '',
+      shelfLifeValue: hasStructuredShelfLife ? String(item.shelfLifeValue) : '',
+      shelfLifeUnit: hasStructuredShelfLife ? item.shelfLifeUnit : 'day',
+      labelExpiryDate: item.labelExpiryDate || item.expireDate || '',
+      legacyExpiryDate: hasStructuredShelfLife ? '' : item.labelExpiryDate || item.expireDate || '',
+    }
     this.setData({
       modalOpen: true,
       modalTitle: '编辑食材',
@@ -576,7 +589,7 @@ Page({
     if (!count) return wx.showToast({ title: '暂无可清空的过期物品', icon: 'none' })
     wx.showModal({
       title: `清空 ${count} 件过期物品`,
-      content: '只会删除明确超过保质期且未选择继续保留的物品，删除后会影响菜谱匹配结果。',
+      content: '只会从库存记录里删除明确超过保质期、且未选择继续保留的物品，确定继续吗？',
       confirmText: '一键清空',
       confirmColor: '#c94d3f',
       success: ({ confirm }) => {

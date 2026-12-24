@@ -15,11 +15,11 @@ function loadCloudKitchenTestApi() {
   const filePath = path.resolve(__dirname, '../cloudfunctions/kitchen/index.js')
   const source = `${fs.readFileSync(filePath, 'utf8')}\nmodule.exports.__test__ = { applyPatchToState, buildReceiptCandidates, pantryContainsBatch, pantryContainsIngredient, sanitizeState, storageDefaultFor, isEssentialIngredient };`
   const fakeCollection = {}
-  const fakeDb = { command: {}, collection: () => fakeCollection }
+  const fakeDb = { command: {}, collection: () => fakeCollection, runTransaction: async () => {} }
   const fakeCloud = { DYNAMIC_CURRENT_ENV: 'test', init: () => {}, database: () => fakeDb }
   const cloudModule = { exports: {} }
   const wrapper = vm.runInNewContext(`(function (require, module, exports) { ${source}\n})`, { console, Date, Math, Buffer, setTimeout, clearTimeout }, { filename: filePath })
-  wrapper((name) => name === 'wx-server-sdk' ? fakeCloud : require(name), cloudModule, cloudModule.exports)
+  wrapper((name) => name === 'wx-server-sdk' ? fakeCloud : require(name.startsWith('.') ? path.join(path.dirname(filePath), name) : name), cloudModule, cloudModule.exports)
   return cloudModule.exports.__test__
 }
 
@@ -35,7 +35,7 @@ const { preferenceStore } = require('../services/preference-store')
 const { effectiveReminderDate, expiringSummary } = require('../cloudfunctions/reminders/summary')
 const cloudKitchen = loadCloudKitchenTestApi()
 
-assert.strictEqual(storageAdviceCatalog.length, 20, '首期应恰好内置20类存放档案')
+assert.strictEqual(storageAdviceCatalog.length, 55, '离线存放档案应包含55类食材')
 storageAdviceCatalog.forEach((profile) => {
   assert(profile.source && profile.source.organization && profile.source.url && profile.source.reviewedAt, `${profile.id}必须保留来源机构、链接和复核日期`)
   const cloudProfile = cloudKitchen.storageDefaultFor(profile.names[0])
@@ -45,7 +45,10 @@ storageAdviceCatalog.forEach((profile) => {
   assert.strictEqual(cloudProfile.days, profile.methods[profile.defaultMethod].minDays, `${profile.id}客户端与云函数建议天数必须一致`)
 })
 assert.strictEqual(storageAdviceFor('猪肉末').id, 'ground-meat', '肉馅不能误用整块猪肉时长')
-assert.strictEqual(storageAdviceFor('蒜苗'), null, '未核验的蒜苗不能误套大蒜期限')
+assert.strictEqual(storageAdviceFor('蒜苗').id, 'garlic-sprout', '蒜苗应使用独立蒜苗档案，不能误套大蒜档案')
+assert(storageAdviceFor('木耳').methods.room.tip.includes('米酵菌酸'), '木耳必须包含米酵菌酸安全提示')
+assert.strictEqual(storageAdviceFor('可乐').methods.room.minDays, null, '可乐等预包装饮料不应编造通用保质天数')
+assert.strictEqual(storageAdviceFor('熟米饭').id, 'cooked-rice', '熟米饭应与生米区分')
 assert.strictEqual(storageAdviceFor('鱼豆腐'), null, '复合食品不能按名称片段误套期限')
 assert.strictEqual(storageAdviceFor('鸡蛋豆腐'), null, '复合食品必须等到独立来源映射后再给期限')
 assert.strictEqual(storageAdviceFor('鸡肉').methods.freezer.maxDays, 270, '鸡肉档案不能混入整鸡12个月的冷冻期限')

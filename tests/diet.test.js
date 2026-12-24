@@ -120,7 +120,7 @@ test('只告诉家人忌口什么，不说是谁；退出家庭后不再影响',
   await pull(host)
   const page = await avoid(host, ['香菜'])
   assert.equal(page.data.familyText, '虾')
-  assert.equal(page.data.effectText, '会避开 2 道菜，还能配 98 道')
+  assert.equal(page.data.effectText, '会避开 4 道菜，还能配 108 道')
   assert.deepEqual(cloud.rows('recipe_preferences').find((item) => item._id === 'host').excludedIngredients, ['香菜'])
 
   await mate.phone.load('services/household-store.js').householdStore.leave()

@@ -1,6 +1,6 @@
 // Pure dinner-planning rules: no wx APIs and no storage, so everything here can be unit-tested in Node.
 
-const SLOT_LABELS = { meat: '荤菜', veg: '素菜', soup: '汤', staple: '主食' }
+const SLOT_LABELS = { meat: '荤菜', veg: '素菜', soup: '汤', staple: '主食', meal: '完整一餐' }
 const PANTRY_BASICS = ['小葱', '大葱', '葱', '生姜', '姜', '大蒜', '蒜']
 // Dishes eaten within this many days are only reused when the slot has nothing else left.
 const HARD_REPEAT_DAYS = 2
@@ -10,8 +10,12 @@ const TASTE_STEP = 1.5
 const TASTE_MIN = 0.1
 const TASTE_MAX = 2.5
 const UPCOMING_DAYS = 3
+// Comes from the tap, so it never belongs on a shopping list.
+const WATER = '饮用水'
 
 function classifyRecipe(recipe) {
+  // Has its own staple, protein and vegetables, so it never fills one slot of a shared table.
+  if (recipe && recipe.dishKind === 'meal') return 'meal'
   // Notes in brackets, as in “排骨汤（少盐）”, must not hide what kind of dish it is.
   const name = String(recipe && recipe.name || '').replace(/[（(].*$/, '').trim()
   const ingredients = recipe && Array.isArray(recipe.ingredients) ? recipe.ingredients : []
@@ -232,10 +236,28 @@ function menuFromVotes({ dishes = [], candidates = [], counts = {}, recipes = []
   })
 }
 
-// Recipes are written as a full dish for `base` people; more dishes on the table means a smaller share of each.
-function portionFactor(recipe, servings, dishCount) {
+// True when the shared dishes already make a dinner: a meat dish with something beside it.
+function isSharedTable(menu) {
+  const slots = menu.map(classifyRecipe).filter((slot) => slot !== 'meal')
+  return slots.length > 1 && slots.includes('meat')
+}
+
+// How many people a complete meal is cooked for. Several complete meals are split between everyone; beside a shared
+// table it is what one person eats instead.
+function mealPortions(recipe, servings, menu) {
+  if (isSharedTable(menu)) return 1
+  const meals = menu.filter((item) => classifyRecipe(item) === 'meal').map((item) => item.id)
+  const count = Math.max(1, meals.length)
+  return Math.max(1, Math.floor(servings / count) + (meals.indexOf(recipe.id) < servings % count ? 1 : 0))
+}
+
+// Shared dishes are written as a full dish for `base` people; more of them on the table means a smaller share of each.
+function portionFactor(recipe, servings, menu) {
   const base = Math.max(1, Number(recipe && recipe.base || 2))
-  return Number(servings || base) / base * Math.min(1, 2 / Math.max(1, dishCount))
+  const people = Number(servings || base)
+  if (classifyRecipe(recipe) === 'meal') return mealPortions(recipe, people, menu) / base
+  const shared = menu.filter((item) => classifyRecipe(item) !== 'meal').length
+  return people / base * Math.min(1, 2 / Math.max(1, shared))
 }
 
 function friendlyQuantity(quantity, unit) {
@@ -249,8 +271,8 @@ function friendlyQuantity(quantity, unit) {
   return Math.max(1, Math.round(value))
 }
 
-function dishIngredients(recipe, servings, dishCount) {
-  const factor = portionFactor(recipe, servings, dishCount)
+function dishIngredients(recipe, servings, menu) {
+  const factor = portionFactor(recipe, servings, menu)
   return (recipe && recipe.ingredients || []).map((item) => ({
     ingredientId: item[0],
     name: item[1],
@@ -264,10 +286,12 @@ function dishIngredients(recipe, servings, dishCount) {
 function shoppingItemsFor(recipes, servings) {
   const merged = new Map()
   recipes.forEach((recipe) => {
-    const factor = portionFactor(recipe, servings, recipes.length)
+    const factor = portionFactor(recipe, servings, recipes)
     ;(recipe.ingredients || []).forEach((item) => {
-      const key = `${item[0]}:${item[4]}`
-      if (!merged.has(key)) merged.set(key, { id: key, ingredientId: item[0], name: item[1], category: item[2], unit: item[4], quantity: 0, sources: [] })
+      if (item[1] === WATER) return
+      // Some recipes weigh a sauce that others measure by volume; on the list it is one bottle.
+      const key = item[2] === 'seasoning' ? item[0] : `${item[0]}:${item[4]}`
+      if (!merged.has(key)) merged.set(key, { id: `${item[0]}:${item[4]}`, ingredientId: item[0], name: item[1], category: item[2], unit: item[4], quantity: 0, sources: [] })
       const entry = merged.get(key)
       entry.quantity += item[3] * factor
       if (!entry.sources.includes(recipe.name)) entry.sources.push(recipe.name)
@@ -287,6 +311,8 @@ module.exports = {
   swapDish,
   buildCandidates,
   menuFromVotes,
+  isSharedTable,
+  mealPortions,
   dishIngredients,
   shoppingItemsFor,
 }

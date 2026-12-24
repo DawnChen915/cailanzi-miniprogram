@@ -136,6 +136,7 @@ Page({
 
   goFamily() { wx.navigateTo({ url: '/pages/family/index' }) },
   goPantry() { wx.navigateTo({ url: '/pages/pantry/index' }) },
+  goExpenses() { wx.navigateTo({ url: '/pages/expenses/index' }) },
   goReminders() { wx.navigateTo({ url: '/pages/reminders/index' }) },
   goPreferences() { wx.navigateTo({ url: '/pages/preferences/index' }) },
 
@@ -143,7 +144,7 @@ Page({
     if (!await authStore.requirePermission('kitchen:write')) return
     wx.showModal({
       title: '清空厨房数据',
-      content: '这会清空买菜清单和食材库存，并同步到云端，家人的也会一起清空。今晚菜单不受影响。',
+      content: '这会清空买菜清单和食材库存，并同步到云端，家人的也会一起清空。今晚菜单和花费记录不受影响。',
       success: ({ confirm }) => {
         if (!confirm) return
         store.resetData()

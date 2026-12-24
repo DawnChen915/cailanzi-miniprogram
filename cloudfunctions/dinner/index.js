@@ -1,9 +1,11 @@
 const cloud = require('wx-server-sdk')
 const crypto = require('crypto')
+const { createSecurity, isMissingDocument, isMissingCollection } = require('./security')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 
 const db = cloud.database()
+const security = createSecurity(db)
 const command = db.command
 const TABLES_COLLECTION = 'dinner_tables'
 const VOTES_COLLECTION = 'dinner_votes'
@@ -52,19 +54,11 @@ function errorText(error) {
   return error && (error.message || error.errMsg) || ''
 }
 
-function isMissingDocument(error) {
-  return /does not exist|not exist|DATABASE_REQUEST_FAILED/i.test(errorText(error))
-}
-
-function isMissingCollection(error) {
-  return /-502005|DATABASE_COLLECTION_NOT_EXIST|Db or Table not exist|collection not exist/i.test(errorText(error))
-}
-
 async function readDocument(collection, id) {
   try {
     return (await collection.doc(id).get()).data || null
   } catch (error) {
-    if (isMissingDocument(error)) return null
+    if (isMissingDocument(error) || isMissingCollection(error)) return null
     throw error
   }
 }
@@ -234,7 +228,7 @@ async function saveTonight(openId, payload = {}) {
       current = (await reference.get()).data || null
     } catch (error) {
       // Only a genuinely absent table may be created; a conflict must abort so existing share links are kept.
-      if (isMissingCollection(error) || !/not exist/i.test(errorText(error))) throw error
+      if (!isMissingDocument(error)) throw error
     }
     const tokens = (current && current.tokens || []).filter((item) => item !== token).concat(token || []).slice(-MAX_TOKENS)
     const data = {
@@ -292,6 +286,7 @@ async function openTable(openId, token) {
       id: recipe._id,
       name: safeText(recipe.name, '一道菜', 30),
       time: Number(recipe.time || 0),
+      dishKind: recipe.dishKind === 'meal' ? 'meal' : '',
       ingredients: (recipe.ingredients || []).map((item) => [item[0], item[1], item[2]]),
       imageFileId: safeText(recipe.imageFileId, '', 300),
     })),
@@ -402,6 +397,7 @@ exports.main = async (event = {}) => {
   const { OPENID } = cloud.getWXContext()
   if (!OPENID) return { success: false, message: '无法识别当前微信用户' }
   try {
+    await security.guard(OPENID, 'dinner', event.action, event)
     if (event.action === 'openTable') return { success: true, data: await openTable(OPENID, event.token) }
     if (event.action === 'vote') return { success: true, data: await vote(OPENID, event.payload) }
     await requireActiveUser(OPENID)
@@ -411,6 +407,6 @@ exports.main = async (event = {}) => {
     throw new Error('不支持的点菜操作')
   } catch (error) {
     console.error('dinner function failed', error)
-    return { success: false, message: error.message || '点菜服务暂时不可用' }
+    return { success: false, message: error.message || '点菜服务暂时不可用', code: error.code, retryAfterSeconds: error.retryAfterSeconds }
   }
 }

@@ -122,6 +122,18 @@ export const RECIPE_VISUALS = {
   'lotus-pond-stir-fry': ['shallow-plate', 'Thin white lotus-root slices, green snow peas, black wood-ear and orange carrot slices in a very light clear glaze.'],
   'luffa-egg': ['shallow-plate', 'Soft pale-green luffa chunks with fluffy yellow scrambled egg pieces, lightly juicy.'],
   'pepper-egg': ['shallow-plate', 'Thin green pepper strips stir-fried with fluffy yellow scrambled egg pieces.'],
+  'light-lemon-chicken-brown-rice': ['shallow-plate', 'One complete plate: a mound of cooked brown rice, bright green broccoli florets and sliced pan-seared chicken breast with light golden browning.'],
+  'light-pepper-beef-grain-bowl': ['deep-bowl', 'Tender beef strips with red bell pepper and onion strips on one side of the bowl, cooked brown rice mixed with yellow millet on the other.'],
+  'light-shrimp-egg-soba': ['deep-bowl', 'Brown buckwheat noodles tossed with pink shrimp, soft yellow scrambled egg pieces and small green bok choy, no soup broth.'],
+  'light-tilapia-sweet-potato-plate': ['shallow-plate', 'One complete plate: a golden pan-seared tilapia fillet, steamed orange sweet potato chunks and bright green broccoli florets.'],
+  'light-chicken-whole-wheat-wrap': ['shallow-plate', 'One whole-wheat flatbread wrap cut in half, showing browned chicken strips, lettuce and cucumber sticks inside.'],
+  'light-tofu-edamame-grain-bowl': ['deep-bowl', 'Cooked brown rice and millet topped with separate groups of golden tofu cubes, shelled green edamame, orange carrot dice and cucumber dice.'],
+  'light-broccoli-chicken': ['shallow-plate', 'Bright green broccoli florets stir-fried with tender sliced chicken breast and a little minced garlic in a very light glaze.'],
+  'light-tomato-shrimp-tofu': ['deep-bowl', 'Pink shrimp and white firm tofu cubes in a juicy red sauce of softened fresh tomato pieces.'],
+  'light-shiitake-steamed-chicken': ['shallow-plate', 'Steamed skinless chicken thigh pieces with sliced shiitake mushrooms, thin ginger shreds and scallion in a small amount of clear brown juice.'],
+  'light-steamed-fish': ['shallow-plate', 'Steamed white tilapia fillets topped with thin ginger shreds and scallion in a small pool of light soy sauce, no whole fish.'],
+  'light-pepper-tofu-salad': ['deep-bowl', 'White firm tofu cubes mixed with red bell pepper and cucumber dice in a light soy-sesame dressing.'],
+  'light-mushroom-wintermelon-soup': ['deep-bowl', 'Clear broth with thin translucent winter melon slices and sliced shiitake mushrooms, a few ginger shreds and scallion.'],
 }
 
 const FIXED_STYLE_BLOCK = [

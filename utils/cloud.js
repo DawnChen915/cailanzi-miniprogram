@@ -5,6 +5,12 @@ function getErrorMessage(error) {
   return error.errMsg || error.message || '云端请求失败'
 }
 
+// SDK failures are English codes; only messages written for people are shown as they are.
+function readableMessage(error, fallback) {
+  const message = getErrorMessage(error)
+  return /[\u4e00-\u9fa5]/.test(message) ? message : fallback
+}
+
 function callCloud(name, action, payload = {}) {
   if (!wx.cloud) {
     return Promise.reject(new Error('当前微信基础库不支持云开发'))
@@ -30,4 +36,5 @@ function callCloud(name, action, payload = {}) {
 module.exports = {
   callCloud,
   getErrorMessage,
+  readableMessage,
 }

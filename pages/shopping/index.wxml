@@ -62,12 +62,13 @@
 
 <view wx:if="{{purchaseModalOpen}}" class="modal-mask" bindtap="closePurchaseModal">
   <view class="shopping-modal" catchtap="noop">
-    <view class="modal-head"><text>易腐食材按新批次入库</text><view class="close-control" aria-label="关闭" bindtap="closePurchaseModal"><image src="/assets/icons/close.svg" mode="aspectFit" /></view></view>
-    <text class="purchase-hint">可为本次勾选的蔬菜、水果、肉蛋奶和水产设置同一个到期日；不确定可以暂不填写，之后在“我的 → 食材库存”中单独修改。</text>
-    <view class="date-row">
-      <picker class="date-picker" mode="date" start="2020-01-01" end="{{purchaseDateMaximum}}" value="{{purchaseExpireDate}}" bindchange="pickPurchaseExpireDate"><view class="field picker-field">{{purchaseExpireDate || '选择到期日期（可选）'}} ›</view></picker>
-      <view wx:if="{{purchaseExpireDate}}" class="clear-date" bindtap="clearPurchaseExpireDate">清除</view>
-    </view>
-    <view class="modal-actions"><view class="secondary-control" bindtap="closePurchaseModal">取消</view><view class="primary-control" bindtap="finishPurchase">确认入库</view></view>
+    <view class="modal-head"><text>{{purchaseToPantry ? '买好了，并记入库存' : '买好了'}}</text><view class="close-control" aria-label="关闭" bindtap="closePurchaseModal"><image src="/assets/icons/close.svg" mode="aspectFit" /></view></view>
+    <text wx:if="{{purchaseToPantry}}" class="purchase-hint">勾选的 {{purchaseCount}} 样会从清单划掉，按今天的日期记入库存，并自动套用存放建议。调味品和今天已经入库的同名食材会跳过；保质期可以之后在“我的 → 食材库存”里填写。</text>
+    <text wx:else class="purchase-hint">勾选的 {{purchaseCount}} 样会从清单划掉。</text>
+    <text wx:if="{{purchaseResumed}}" class="purchase-hint">上次没收到云端回复。再确认一次会接着完成那一次，不会重复记。</text>
+    <text class="purchase-cost-label">这次一共花了多少（元）</text>
+    <input class="field" type="digit" maxlength="9" placeholder="选填，不填也可以" value="{{purchaseAmount}}" disabled="{{finishingPurchase}}" cursor-spacing="140" bindinput="inputPurchaseAmount" />
+    <text class="purchase-hint">填了就会记到“我的 → 花费报告”，全家都能看到。</text>
+    <view class="modal-actions"><view class="secondary-control" bindtap="closePurchaseModal">取消</view><view class="primary-control" bindtap="finishPurchase">{{finishingPurchase ? '正在保存…' : purchaseToPantry ? '确认入库' : '买好了'}}</view></view>
   </view>
 </view>

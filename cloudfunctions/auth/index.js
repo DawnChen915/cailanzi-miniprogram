@@ -1,8 +1,12 @@
 const cloud = require('wx-server-sdk')
+const { createSecurity, isMissingDocument } = require('./security')
+const { createUploads } = require('./uploads')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 
 const db = cloud.database()
+const security = createSecurity(db)
+const uploads = createUploads(db, cloud)
 const command = db.command
 const users = db.collection('users')
 const admins = db.collection('admins')
@@ -10,10 +14,6 @@ const admins = db.collection('admins')
 const ROLE_PERMISSIONS = {
   user: ['kitchen:read', 'kitchen:write', 'orders:read', 'orders:write', 'profile:write'],
   admin: ['kitchen:read', 'kitchen:write', 'orders:read', 'orders:write', 'orders:manage', 'profile:write', 'recipes:write', 'admin:access'],
-}
-
-function isMissingDocument(error) {
-  return /does not exist|not exist|DATABASE_REQUEST_FAILED/i.test(error && (error.message || error.errMsg) || '')
 }
 
 function safeText(value, maxLength) {
@@ -88,14 +88,17 @@ function publicUser(user) {
   }
 }
 
-async function updateProfile(openId, payload = {}) {
+async function updateProfile(openId, payload) {
+  if (!payload || typeof payload !== 'object') throw new Error('资料格式无效')
   const user = await ensureUser(openId)
   if (user.status === 'disabled') throw new Error('当前账号已停用')
 
   const nickname = safeText(payload.nickname, 20)
-  const avatarFileId = safeText(payload.avatarFileId, 600)
+  const avatarFileId = safeText('avatarFileId' in payload ? payload.avatarFileId : user.avatarFileId, 600)
   if (!nickname) throw new Error('请填写昵称')
   if (avatarFileId && !avatarFileId.startsWith('cloud://')) throw new Error('头像地址无效')
+  // The avatar already in use stays valid; only a new one needs an upload ticket of the caller's own.
+  if (avatarFileId && avatarFileId !== user.avatarFileId) await uploads.validate(avatarFileId, openId, '', 'avatar')
 
   const data = {
     nickname,
@@ -112,6 +115,7 @@ exports.main = async (event = {}) => {
   if (!OPENID) return { success: false, message: '无法识别当前微信用户' }
 
   try {
+    await security.guard(OPENID, 'auth', event.action, event)
     if (event.action === 'login') {
       return { success: true, data: publicUser(await ensureUser(OPENID, true)) }
     }
@@ -124,9 +128,14 @@ exports.main = async (event = {}) => {
       return { success: true, data: await updateProfile(OPENID, event.profile) }
     }
 
+    if (event.action === 'createUploadPath') {
+      await ensureUser(OPENID)
+      return { success: true, data: await uploads.issue(OPENID, '', 'avatar', event.extension) }
+    }
+
     throw new Error('不支持的账号操作')
   } catch (error) {
     console.error('auth function failed', error)
-    return { success: false, message: error.message || '账号服务暂时不可用' }
+    return { success: false, message: error.message || '账号服务暂时不可用', code: error.code, retryAfterSeconds: error.retryAfterSeconds }
   }
 }

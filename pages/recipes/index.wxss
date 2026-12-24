@@ -432,6 +432,17 @@
   font-size: 22rpx;
 }
 
+.nutrition { margin-bottom: 28rpx; }
+.nutrition-title { display: block; margin-bottom: 14rpx; color: #253029; font-size: 28rpx; font-weight: 800; }
+.nutrition-items { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12rpx; }
+.nutrition-item { padding: 16rpx 6rpx; border-radius: 14rpx; background: #f1f6ef; text-align: center; }
+.nutrition-value,
+.nutrition-label,
+.nutrition-note { display: block; }
+.nutrition-value { color: #176b35; font-size: 30rpx; font-weight: 800; line-height: 1.3; }
+.nutrition-label { margin-top: 4rpx; color: #66736a; font-size: 20rpx; line-height: 1.4; }
+.nutrition-note { margin-top: 12rpx; color: #7b847d; font-size: 21rpx; line-height: 1.6; }
+
 .preference-actions {
   display: flex;
   gap: 12rpx;
@@ -654,7 +665,7 @@
 .recipe-search { border-color: #ded5bd; border-radius: 12rpx; background: #fffdf8; box-shadow: 0 8rpx 22rpx rgba(60, 52, 35, 0.045); }
 .search-icon { background: #f3efe2; }
 .recipe-filters { width: 100%; margin: 20rpx 0 0; overflow: visible; }
-.recipe-filter-track { width: 100%; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; padding: 0; }
+.recipe-filter-track { width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; padding: 0; }
 .recipe-filter {
   min-width: 0;
   min-height: 64rpx;

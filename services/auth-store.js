@@ -20,6 +20,14 @@ function uploadFile(cloudPath, filePath) {
   })
 }
 
+// Refuses an oversized avatar before it uses up an upload; the cloud checks the size again.
+function fileSize(filePath) {
+  if (typeof wx.getFileInfo !== 'function') return Promise.resolve(0)
+  return new Promise((resolve) => {
+    wx.getFileInfo({ filePath, success: ({ size }) => resolve(Number(size) || 0), fail: () => resolve(0) })
+  })
+}
+
 class AuthStore {
   constructor() {
     this.user = null
@@ -95,8 +103,10 @@ class AuthStore {
     if (!wx.cloud || !filePath) throw new Error('请选择头像')
     const extensionMatch = String(filePath).match(/\.([a-zA-Z0-9]+)(?:\?|$)/)
     const extension = extensionMatch ? extensionMatch[1].toLowerCase() : 'png'
-    const random = Math.random().toString(36).slice(2, 10)
-    return uploadFile(`avatars/${Date.now()}-${random}.${extension}`, filePath)
+    if (!['jpg', 'jpeg', 'png'].includes(extension)) throw new Error('头像仅支持 JPG 或 PNG')
+    if (await fileSize(filePath) > 2 * 1024 * 1024) throw new Error('头像不能超过 2MB')
+    const { cloudPath } = await callCloud('auth', 'createUploadPath', { extension })
+    return uploadFile(cloudPath, filePath)
   }
 
   async updateProfile(profile) {

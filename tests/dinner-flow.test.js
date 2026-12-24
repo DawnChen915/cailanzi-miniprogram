@@ -212,6 +212,7 @@ test('清单：调料折叠、缺了能加、买过的改菜单后不再出现',
 
   for (const item of shopping.data.groups.flatMap((group) => group.items).filter((entry) => entry.name !== '紫菜')) await phone.tap(shopping, 'toggleShopping', { id: item.id })
   await phone.tap(shopping, 'finishShopping')
+  await phone.tap(shopping, 'finishPurchase')
   assert.deepEqual(names(), ['紫菜'])
 
   dinner.update({ dishes: ['braised-pork', 'tomato-egg', 'tomato-tofu-soup'] })

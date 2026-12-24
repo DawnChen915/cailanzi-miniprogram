@@ -1,9 +1,16 @@
 const cloud = require('wx-server-sdk')
 const crypto = require('crypto')
+const { parseAmountCents, purchaseFingerprint, sameFingerprint } = require('./expense')
+const { expenseReport, expenseRecords } = require('./expense-report')
+const { lightMealFields } = require('./light-meal')
+const { createSecurity, isMissingDocument, isMissingCollection } = require('./security')
+const { createUploads } = require('./uploads')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 
 const db = cloud.database()
+const security = createSecurity(db)
+const uploads = createUploads(db, cloud)
 const command = db.command
 const states = db.collection('kitchen_states')
 const recipeCollection = db.collection('recipes')
@@ -11,9 +18,8 @@ const customRecipeCollection = db.collection('custom_recipes')
 const householdRecipeImageCollection = db.collection('recipe_household_images')
 const users = db.collection('users')
 const householdMembers = db.collection('household_members')
-const operations = db.collection('kitchen_operations')
-const operationLogs = db.collection('operation_logs')
 const mealWishes = db.collection('meal_wishes')
+const expenses = db.collection('kitchen_expenses')
 
 const USER_PERMISSIONS = ['kitchen:read', 'kitchen:write']
 
@@ -24,7 +30,6 @@ const VALID_UNITS = [
   '盒', '瓶', '袋', '包', '罐', '听', '份', '盘', '碗', '杯', '桶', '箱', '提', '板', '卷',
 ]
 const VALID_LOCATIONS = ['fridge', 'freezer', 'room']
-const RECEIPT_SCAN_DAILY_LIMIT = 30
 const STORAGE_ADVICE_DEFAULTS = [
   { id: 'scallion', names: ['小葱', '葱', '香葱', '大葱'], method: 'fridge', days: 7 },
   { id: 'ginger', names: ['生姜', '姜', '姜块'], method: 'fridge', days: 14 },
@@ -34,18 +39,54 @@ const STORAGE_ADVICE_DEFAULTS = [
   { id: 'bok-choy', names: ['小青菜', '青菜', '上海青', '油菜'], method: 'fridge', days: 3 },
   { id: 'lettuce', names: ['生菜', '莴苣叶', '叶生菜'], method: 'fridge', days: 3 },
   { id: 'tomato', names: ['西红柿', '番茄'], method: 'room', days: null },
-  { id: 'pepper', names: ['青椒', '红辣椒', '彩椒', '甜椒'], method: 'fridge', days: 4 },
+  { id: 'pepper', names: ['青椒', '红辣椒', '彩椒', '甜椒', '青红椒'], method: 'fridge', days: 4 },
   { id: 'cucumber', names: ['黄瓜', '青瓜'], method: 'fridge', days: 4 },
   { id: 'potato', names: ['土豆', '马铃薯'], method: 'room', days: 30 },
   { id: 'carrot', names: ['胡萝卜'], method: 'fridge', days: 14 },
   { id: 'onion', names: ['洋葱', '黄洋葱', '红洋葱'], method: 'room', days: 30 },
   { id: 'mushroom', names: ['香菇', '蘑菇', '鲜香菇'], method: 'fridge', days: 3 },
-  { id: 'pork', names: ['猪肉', '五花肉', '排骨'], method: 'fridge', days: 3 },
+  { id: 'pork', names: ['猪肉', '五花肉', '排骨', '瘦肉'], method: 'fridge', days: 3 },
   { id: 'ground-meat', names: ['猪肉末', '肉馅', '肉末', '牛肉末'], method: 'fridge', days: 1 },
   { id: 'chicken', names: ['鸡腿肉', '鸡胸肉', '鸡翅', '鸡肉'], method: 'fridge', days: 1 },
   { id: 'beef', names: ['牛肉', '牛腩'], method: 'fridge', days: 3 },
   { id: 'fish', names: ['鱼', '鱼片', '鲈鱼', '鳜鱼', '带鱼'], method: 'fridge', days: 1 },
   { id: 'shrimp', names: ['虾', '鲜虾'], method: 'fridge', days: 3 },
+  // 第二阶段新增
+  { id: 'cabbage', names: ['包菜', '白菜', '圆白菜', '卷心菜', '大白菜'], method: 'fridge', days: 7 },
+  { id: 'chinese-leafy', names: ['空心菜', '韭菜'], method: 'fridge', days: 2 },
+  { id: 'cauliflower', names: ['花菜', '菜花', '西兰花'], method: 'fridge', days: 5 },
+  { id: 'eggplant', names: ['茄子', '圆茄子', '长茄子'], method: 'fridge', days: 4 },
+  { id: 'celery', names: ['芹菜', '西芹'], method: 'fridge', days: 7 },
+  { id: 'zucchini', names: ['西葫芦'], method: 'fridge', days: 4 },
+  { id: 'bitter-melon', names: ['苦瓜'], method: 'fridge', days: 3 },
+  { id: 'winter-melon', names: ['冬瓜'], method: 'room', days: null },
+  { id: 'lotus-root', names: ['莲藕', '藕'], method: 'fridge', days: 5 },
+  { id: 'yam', names: ['山药', '铁棍山药'], method: 'room', days: 30 },
+  { id: 'garlic-sprout', names: ['蒜苗', '蒜苔'], method: 'fridge', days: 5 },
+  { id: 'corn', names: ['玉米', '鲜玉米'], method: 'fridge', days: 1 },
+  { id: 'duck', names: ['鸭肉', '鸭腿', '鸭翅'], method: 'fridge', days: 1 },
+  { id: 'clam', names: ['蛤蜊', '花蛤', '文蛤'], method: 'fridge', days: 1 },
+  { id: 'rice', names: ['大米', '生米'], method: 'room', days: 180 },
+  { id: 'cooked-rice', names: ['米饭', '熟米饭'], method: 'fridge', days: 3 },
+  { id: 'fresh-noodles', names: ['面条', '鲜面条', '生面条'], method: 'fridge', days: 2 },
+  { id: 'dumpling-wrapper', names: ['饺子皮', '馄饨皮'], method: 'fridge', days: 2 },
+  { id: 'wood-ear', names: ['木耳', '黑木耳'], method: 'room', days: null },
+  { id: 'peanut', names: ['花生米', '生花生米'], method: 'room', days: 60 },
+  { id: 'seaweed', names: ['紫菜'], method: 'room', days: null },
+  { id: 'century-egg', names: ['皮蛋', '松花蛋'], method: 'room', days: null },
+  { id: 'beverage', names: ['可乐', '啤酒'], method: 'room', days: null },
+  { id: 'apple', names: ['苹果'], method: 'fridge', days: 30 },
+  { id: 'apricot', names: ['杏', '杏子'], method: 'fridge', days: 7 },
+  { id: 'peach', names: ['桃', '桃子', '水蜜桃'], method: 'fridge', days: 14 },
+  { id: 'pear', names: ['梨', '雪梨', '香梨'], method: 'fridge', days: 21 },
+  { id: 'melon', names: ['哈密瓜', '甜瓜', '香瓜', '西瓜'], method: 'fridge', days: 7 },
+  { id: 'cherry', names: ['樱桃', '车厘子'], method: 'fridge', days: 7 },
+  { id: 'raspberry', names: ['树莓', '覆盆子'], method: 'fridge', days: 7 },
+  { id: 'strawberry', names: ['草莓'], method: 'fridge', days: 7 },
+  { id: 'berry', names: ['蓝莓', '黑莓'], method: 'fridge', days: 7 },
+  { id: 'banana', names: ['香蕉'], method: 'room', days: 7 },
+  { id: 'citrus', names: ['橙子', '橘子', '柑', '柚子'], method: 'room', days: 7 },
+  { id: 'mango', names: ['芒果'], method: 'room', days: 3 },
 ]
 // Keeps legacy count-unit pantry IDs aligned with recipe ingredient IDs without using quantities for matching.
 const INGREDIENT_ID_NAMES = {
@@ -92,10 +133,6 @@ const CATEGORY_KEYWORDS = [
   { category: 'aquatic', words: ['鱼', '虾', '蟹', '贝', '蛤', '鱿鱼', '带鱼', '鲫鱼', '鲈鱼'] },
 ]
 
-function isMissingDocument(error) {
-  return /does not exist|not exist|DATABASE_REQUEST_FAILED/i.test(error && (error.message || error.errMsg) || '')
-}
-
 async function requirePermission(openId, permission) {
   let user
   try {
@@ -136,11 +173,6 @@ function safeText(value, fallback = '', maxLength = 80) {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : fallback
 }
 
-function safeUploadExtension(value) {
-  const extension = safeText(value, 'jpg', 8).toLowerCase()
-  return ['jpg', 'jpeg', 'png'].includes(extension) ? extension : 'jpg'
-}
-
 // Builds an opaque caller namespace so clients cannot choose another user's upload directory.
 function callerUploadNamespace(openId, kind) {
   const roots = { receipt: 'receipts', 'recipe-image': 'recipe-images' }
@@ -148,6 +180,12 @@ function callerUploadNamespace(openId, kind) {
   if (!root || !openId) return ''
   const callerKey = crypto.createHash('sha256').update(openId).digest('hex').slice(0, 32)
   return `${root}/${callerKey}`
+}
+
+// Issues a path for one receipt or dish photo; avatars get theirs from the auth function.
+async function createUploadPath(openId, householdId, kind, extension) {
+  if (!['receipt', 'recipe-image'].includes(kind)) throw new Error('不支持的上传类型')
+  return uploads.issue(openId, householdId, kind, extension)
 }
 
 function cloudFilePath(fileId) {
@@ -163,15 +201,6 @@ function isCallerUpload(fileId, openId, kind) {
   if (!namespace || !path.startsWith(prefix)) return false
   const fileName = path.slice(prefix.length)
   return Boolean(fileName && !fileName.includes('/') && !fileName.includes('..') && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,180}$/.test(fileName))
-}
-
-// Returns a one-file upload path scoped to the authenticated caller; it does not upload any bytes.
-function createUploadPath(openId, kind, extensionInput) {
-  const namespace = callerUploadNamespace(openId, kind)
-  if (!namespace) throw new Error('不支持的上传类型')
-  const extension = safeUploadExtension(extensionInput)
-  const nonce = crypto.randomBytes(12).toString('hex')
-  return { cloudPath: `${namespace}/${Date.now()}-${nonce}.${extension}` }
 }
 
 function safeNumber(value, fallback = 0, max = 100000) {
@@ -581,60 +610,24 @@ function buildReceiptCandidates(lines) {
   return candidates.slice(0, 30)
 }
 
-// Deletes only receipt files issued for this caller; arbitrary cloud file IDs are ignored.
-async function deleteReceiptFile(fileID, openId) {
-  if (!isCallerUpload(fileID, openId, 'receipt')) return
-  try {
-    await cloud.deleteFile({ fileList: [fileID] })
-  } catch (error) {
-    console.warn('delete receipt image failed', error)
-  }
+// Spends the receipt's upload ticket and one recognition from every daily limit before the paid call, so a
+// picture that keeps failing cannot be tried again for free.
+async function reserveReceiptScan(openId, householdId, fileId) {
+  const settings = await security.getSettings()
+  security.assertFeature(settings, 'uploads')
+  return security.reserveDaily({ feature: 'ocr', openId, householdId, settings, receiptTicket: uploads.receiptTicket(fileId) })
 }
 
-// Detects the uploaded receipt image MIME type from bytes instead of trusting the file name.
-function receiptImageContentType(buffer) {
-  if (buffer && buffer.length >= 4 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return 'image/png'
-  if (buffer && buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg'
-  return ''
-}
-
-function todayInChina() {
-  return new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10)
-}
-
-// Limits paid OCR usage per user while keeping local line-debug calls free.
-async function assertReceiptScanQuota(openId) {
-  const today = todayInChina()
-  const user = (await users.doc(openId).get()).data || {}
-  const used = user.receiptScanDate === today ? Number(user.receiptScanCount || 0) : 0
-  if (used >= RECEIPT_SCAN_DAILY_LIMIT) throw new Error('今日小票识别次数已达上限，明天再试')
-  await users.doc(openId).update({
-    data: {
-      receiptScanDate: today,
-      receiptScanCount: user.receiptScanDate === today ? command.inc(1) : 1,
-      receiptScanLastAt: db.serverDate(),
-    },
-  })
-  return { used: used + 1, limit: RECEIPT_SCAN_DAILY_LIMIT }
-}
-
-async function scanReceipt(openId, event) {
+async function scanReceipt(openId, householdId, event) {
   let lines = Array.isArray(event.lines) ? event.lines.map(normalizeReceiptLine).filter(Boolean).slice(0, 120) : []
-  let uploadedFileID = ''
   let quota = null
   if (!lines.length) {
     const fileID = safeText(event.fileID, '', 240)
     if (!isCallerUpload(fileID, openId, 'receipt')) throw new Error('小票图片不属于当前用户或上传路径已失效')
-    uploadedFileID = fileID
     try {
       if (!cloud.openapi || !cloud.openapi.ocr || !cloud.openapi.ocr.printedText) throw new Error('当前云环境未开启 OCR 云调用')
-      const file = await cloud.downloadFile({ fileID })
-      const buffer = file && file.fileContent
-      if (!buffer || !Buffer.isBuffer(buffer)) throw new Error('小票图片读取失败')
-      if (buffer.length > 2 * 1024 * 1024) throw new Error('图片过大，请重新拍照或压缩后上传')
-      const contentType = receiptImageContentType(buffer)
-      if (!contentType) throw new Error('暂只支持 JPG 或 PNG 小票图片')
-      quota = await assertReceiptScanQuota(openId)
+      quota = await reserveReceiptScan(openId, householdId, fileID)
+      const { buffer, contentType } = await uploads.validate(fileID, openId, householdId, 'receipt')
       const ocrResult = await cloud.openapi.ocr.printedText({
         type: 'photo',
         img: {
@@ -644,7 +637,7 @@ async function scanReceipt(openId, event) {
       })
       lines = extractOcrLines(ocrResult)
     } finally {
-      await deleteReceiptFile(uploadedFileID, openId)
+      await uploads.removeReceipt(fileID, openId)
     }
   }
 
@@ -744,7 +737,9 @@ function recipeCalories(recipe) {
 }
 
 function publicRecipe(recipe, custom = false, householdImage = null) {
-  const calorieData = recipeCalories(recipe)
+  const lightMeal = custom ? null : lightMealFields(recipe)
+  // A light recipe never falls back to the rough estimate, which would look like a reviewed figure.
+  const calorieData = lightMeal ? { calories: lightMeal.nutrition ? lightMeal.nutrition.energyKcal : 0, caloriesEstimated: true } : recipeCalories(recipe)
   const catalogImageFileId = safeText(recipe.imageFileId, '', 300)
   const householdImageFileId = safeText(householdImage && householdImage.imageFileId, '', 300)
   return {
@@ -752,6 +747,7 @@ function publicRecipe(recipe, custom = false, householdImage = null) {
     name: recipe.name,
     time: recipe.time,
     ...calorieData,
+    ...lightMeal,
     imageFileId: householdImageFileId || catalogImageFileId,
     catalogImageFileId,
     hasHouseholdImage: Boolean(householdImageFileId),
@@ -809,23 +805,6 @@ function isLegacyRecipeImage(fileId) {
   return Boolean(fileName && !fileName.includes('/') && !fileName.includes('..') && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,180}$/.test(fileName))
 }
 
-// Validates ownership, size, and signature before persistence, deleting rejected caller-owned uploads.
-async function validateUploadedRecipeImage(fileIdInput, openId) {
-  const fileId = safeText(fileIdInput, '', 300)
-  if (!isCallerUpload(fileId, openId, 'recipe-image')) throw new Error('菜谱图片不属于当前用户或上传路径已失效')
-  try {
-    const file = await cloud.downloadFile({ fileID: fileId })
-    const buffer = file && file.fileContent
-    if (!buffer || !Buffer.isBuffer(buffer)) throw new Error('菜谱图片读取失败')
-    if (buffer.length > 5 * 1024 * 1024) throw new Error('菜谱图片不能超过 5MB')
-    if (!receiptImageContentType(buffer)) throw new Error('菜谱图片仅支持 JPG 或 PNG')
-    return fileId
-  } catch (error) {
-    try { await cloud.deleteFile({ fileList: [fileId] }) } catch (cleanupError) { console.warn('delete rejected recipe image failed', cleanupError) }
-    throw error
-  }
-}
-
 // Validates a household recipe before it is written; imageFileId has already passed cloud-file checks.
 function sanitizeCustomRecipe(payload = {}, imageFileId = '') {
   const name = safeText(payload.name, '', 30)
@@ -864,7 +843,7 @@ function householdRecipeImageId(householdId, recipeId) {
 async function saveHouseholdRecipeImage(householdId, openId, recipeIdInput, imageFileIdInput) {
   const recipeId = safeText(recipeIdInput, '', 120)
   if (!recipeId || !imageFileIdInput) throw new Error('请选择要上传的做菜图片')
-  const imageFileId = await validateUploadedRecipeImage(imageFileIdInput, openId)
+  const imageFileId = (await uploads.validate(safeText(imageFileIdInput, '', 300), openId, householdId, 'recipe-image')).fileId
   let recipe = null
   try {
     recipe = (await recipeCollection.doc(recipeId).get()).data
@@ -928,7 +907,7 @@ async function saveCustomRecipe(householdId, openId, payload = {}) {
   const keepsPreviousImage = Boolean(previous && requestedImageFileId && requestedImageFileId === previous.imageFileId)
   const imageFileId = keepsPreviousImage
     ? previous.imageFileId
-    : requestedImageFileId ? await validateUploadedRecipeImage(requestedImageFileId, openId) : ''
+    : requestedImageFileId ? (await uploads.validate(requestedImageFileId, openId, householdId, 'recipe-image')).fileId : ''
   const imageUploadedByOpenId = keepsPreviousImage ? previous.imageUploadedByOpenId || '' : imageFileId ? openId : ''
   const clean = sanitizeCustomRecipe(payload, imageFileId)
   await customRecipeCollection.doc(id).set({
@@ -986,7 +965,7 @@ async function readState(householdId) {
     const result = await states.doc(householdId).get()
     return sanitizeState(result.data)
   } catch (error) {
-    if (error && /does not exist|not exist|DATABASE_REQUEST_FAILED/i.test(error.message || error.errMsg || '')) return null
+    if (isMissingDocument(error)) return null
     throw error
   }
 }
@@ -1005,57 +984,38 @@ async function writeState(householdId, state, actorOpenId = '') {
   return clean
 }
 
-async function operationAlreadyApplied(householdId, operationId) {
-  if (!operationId) return null
-  try {
-    const result = await operations.doc(`${householdId}_${operationId}`).get()
-    return result.data || null
-  } catch (error) {
-    if (isMissingDocument(error)) return null
-    throw error
-  }
-}
-
-// Applies only changed entities inside a transaction so unrelated family edits survive.
-async function applyHouseholdPatch(householdId, actorOpenId, patchInput, operationId) {
-  const safeOperationId = safeText(operationId, '', 80)
-  const duplicate = await operationAlreadyApplied(householdId, safeOperationId)
-  if (duplicate) {
-    const state = await readState(householdId)
-    return { state: state || defaultState(), duplicate: true }
-  }
+// Applies only changed entities, so unrelated family edits survive. The operation record is written in the same
+// transaction, so a patch that is sent again after a lost reply never counts twice.
+async function applyHouseholdPatch(householdId, actorOpenId, patchInput, operationIdInput) {
+  const operationId = safeText(operationIdInput, '', 80)
+  if (!operationId) throw new Error('同步记录编号无效')
+  const recordId = crypto.createHash('sha256').update(`patch:${householdId}:${actorOpenId}:${operationId}`).digest('hex')
   const patch = sanitizePatch(patchInput)
-  const nextState = await db.runTransaction(async (transaction) => {
-    const reference = transaction.collection('kitchen_states').doc(householdId)
-    let current = defaultState()
-    try {
-      const result = await reference.get()
-      if (result.data) current = sanitizeState(result.data)
-    } catch (error) {
-      if (!isMissingDocument(error)) throw error
+  const changedCount = patch.pantryUpserts.length + patch.pantryDeletes.length + patch.shoppingUpserts.length + patch.shoppingDeletes.length + patch.selectedAdds.length + patch.selectedDeletes.length + (Object.prototype.hasOwnProperty.call(patch, 'servings') ? 1 : 0)
+  return db.runTransaction(async (transaction) => {
+    const stateRef = transaction.collection('kitchen_states').doc(householdId)
+    const operationRef = transaction.collection('kitchen_operations').doc(recordId)
+    const read = async (reference) => {
+      try {
+        return (await reference.get()).data || null
+      } catch (error) {
+        if (isMissingDocument(error)) return null
+        throw error
+      }
     }
+    const recorded = await read(operationRef)
+    const stored = await read(stateRef)
+    const current = stored ? sanitizeState(stored) : defaultState()
+    if (recorded) return { state: current, duplicate: true }
     const next = applyPatchToState(current, patch)
     next.version = Math.max(Number(current.version || 1) + 1, Number(next.version || 1))
-    await reference.set({
-      data: {
-        ...next,
-        householdId,
-        updatedByOpenId: actorOpenId,
-        updatedAt: db.serverDate(),
-      },
+    await stateRef.set({ data: { ...next, householdId, updatedByOpenId: actorOpenId, updatedAt: db.serverDate() } })
+    await operationRef.set({ data: { householdId, actorOpenId, operationId, version: next.version, createdAt: db.serverDate() } })
+    await transaction.collection('operation_logs').doc(`patch_${recordId}`).set({
+      data: { householdId, actorOpenId, action: 'kitchen_updated', detail: `更新了 ${changedCount || 1} 项厨房数据`, createdAt: db.serverDate() },
     })
-    return next
+    return { state: next, duplicate: false }
   })
-  if (safeOperationId) {
-    await operations.doc(`${householdId}_${safeOperationId}`).set({
-      data: { householdId, actorOpenId, operationId: safeOperationId, version: nextState.version, createdAt: db.serverDate() },
-    })
-  }
-  const changedCount = patch.pantryUpserts.length + patch.pantryDeletes.length + patch.shoppingUpserts.length + patch.shoppingDeletes.length + patch.selectedAdds.length + patch.selectedDeletes.length + (Object.prototype.hasOwnProperty.call(patch, 'servings') ? 1 : 0)
-  await operationLogs.add({
-    data: { householdId, actorOpenId, action: 'kitchen_updated', detail: `更新了 ${changedCount || 1} 项厨房数据`, createdAt: db.serverDate() },
-  })
-  return { state: nextState, duplicate: false }
 }
 
 async function getRecipesByIds(householdId, ids) {
@@ -1107,37 +1067,97 @@ async function generateShopping(householdId, state, actorOpenId = '') {
   return writeState(householdId, state, actorOpenId)
 }
 
-async function completePurchase(householdId, state, options = {}, actorOpenId = '') {
-  const purchased = state.shopping.filter((item) => item.checked)
-  if (!purchased.length) throw new Error('请先勾选已经买到的食材')
-  if (options.addToPantry === true) {
-    purchased.filter((item) => item.category !== 'seasoning').forEach((item, index) => {
-      const stockedAt = todayText()
-      if (pantryContainsBatch(state.pantry, item, stockedAt)) return
-      const profile = storageDefaultFor(item.name)
-      const storageMethod = profile ? profile.method : ['meat', 'aquatic'].includes(item.category) ? 'freezer' : ['staple', 'snack', 'herb'].includes(item.category) ? 'room' : 'fridge'
-      state.pantry.push({
-        id: `purchase-${Date.now()}-${index}-${item.ingredientId}`,
-        ingredientId: item.ingredientId,
-        name: item.name,
-        category: item.category,
-        quantity: safeNumber(item.purchaseQuantity, 1, 100000) || 1,
-        unit: VALID_UNITS.includes(item.unit) ? item.unit : '个',
-        stockedAt,
-        storageMethod,
-        storageAdviceId: profile && profile.id || '',
-        recommendedUseBy: profile && Number.isFinite(profile.days) ? addDays(stockedAt, profile.days) : '',
-        labelExpiryDate: '',
-        productionDate: '',
-        shelfLifeValue: 0,
-        shelfLifeUnit: '',
-        expiryReminderIgnored: false,
-      })
-    })
+// Creates the expense collection on first use, so an update needs no manual database step.
+async function withExpenses(run) {
+  try {
+    return await run()
+  } catch (error) {
+    if (!isMissingCollection(error)) throw error
   }
-  const purchasedIds = new Set(purchased.map((item) => item.id))
-  state.shopping = state.shopping.filter((item) => !purchasedIds.has(item.id))
-  return writeState(householdId, state, actorOpenId)
+  try { await db.createCollection('kitchen_expenses') } catch (error) { console.warn('create expense collection skipped', error) }
+  return run()
+}
+
+// Adds bought food to the pantry as today's batches; seasonings and food already stocked today are skipped.
+function stockPurchased(state, purchased, stockedAt, recordId) {
+  let added = 0
+  purchased.filter((item) => item.category !== 'seasoning').forEach((item, index) => {
+    if (pantryContainsBatch(state.pantry, item, stockedAt)) return
+    const profile = storageDefaultFor(item.name)
+    state.pantry.push({
+      id: `purchase-${recordId.slice(0, 20)}-${index}`,
+      ingredientId: item.ingredientId,
+      name: item.name,
+      category: item.category,
+      quantity: safeNumber(item.purchaseQuantity, 1, 100000) || 1,
+      unit: VALID_UNITS.includes(item.unit) ? item.unit : '个',
+      stockedAt,
+      storageMethod: profile ? profile.method : ['staple', 'snack', 'herb'].includes(item.category) ? 'room' : 'fridge',
+      storageAdviceId: profile && profile.id || '',
+      recommendedUseBy: profile && Number.isFinite(profile.days) ? addDays(stockedAt, profile.days) : '',
+      labelExpiryDate: '',
+      productionDate: '',
+      shelfLifeValue: 0,
+      shelfLifeUnit: '',
+      expiryReminderIgnored: false,
+    })
+    added += 1
+  })
+  return added
+}
+
+// Crosses off the ticked rows, optionally stocks them, and records the cost in one transaction.
+// The record ID comes from the operation ID, so a phone that lost the reply can safely ask again. A later try may
+// correct the amount; the try number keeps an earlier request that arrives late from undoing that.
+async function completePurchase(householdId, options = {}, actorOpenId = '') {
+  const operationId = safeText(options.operationId, '', 100)
+  if (!operationId) throw new Error('采购记录编号无效')
+  const amountCents = parseAmountCents(options.amount)
+  const attempt = Number.isSafeInteger(options.attempt) && options.attempt > 0 ? options.attempt : 0
+  const recordId = crypto.createHash('sha256').update(`purchase:${householdId}:${actorOpenId}:${operationId}`).digest('hex')
+  const actor = (await users.doc(actorOpenId).get()).data
+  const actorName = safeText(actor && actor.nickname, '', 20) || '家庭成员'
+  const today = todayText()
+  await withExpenses(() => expenses.limit(1).get())
+  return db.runTransaction(async (transaction) => {
+    const stateRef = transaction.collection('kitchen_states').doc(householdId)
+    const expenseRef = transaction.collection('kitchen_expenses').doc(recordId)
+    const state = sanitizeState((await stateRef.get()).data)
+    let recorded = null
+    try {
+      recorded = (await expenseRef.get()).data
+    } catch (error) {
+      if (!isMissingDocument(error)) throw error
+    }
+    if (recorded) {
+      if (attempt > Number(recorded.attempt || 0) && amountCents !== recorded.amountCents) await expenseRef.update({ data: { amountCents, attempt } })
+      return { state, completed: recorded.completed, added: recorded.added, names: recorded.names }
+    }
+
+    const purchased = state.shopping.filter((item) => item.checked)
+    if (!sameFingerprint(options.fingerprint, purchaseFingerprint(state.shopping))) throw new Error('勾选的食材已变化，请核对后重新填写')
+    if (!purchased.length) throw new Error('请先勾选已经买到的食材')
+    const added = options.addToPantry === true ? stockPurchased(state, purchased, today, recordId) : 0
+    state.shopping = state.shopping.filter((item) => !item.checked)
+    state.version += 1
+    const completed = purchased.length
+    const names = purchased.map((item) => item.name)
+    await stateRef.set({ data: { ...state, householdId, updatedByOpenId: actorOpenId, updatedAt: db.serverDate() } })
+    await expenseRef.set({
+      data: { householdId, actorOpenId, actorName, type: 'purchase', amountCents, attempt, dateKey: today, names, completed, added, createdAt: db.serverDate() },
+    })
+    await transaction.collection('family_activities').doc(`purchase_${recordId}`).set({
+      data: {
+        householdId,
+        actorOpenId,
+        actorName,
+        type: 'purchase_completed',
+        detail: `${names.slice(0, 3).join('、')}${names.length > 3 ? `等${names.length}样` : ''}`,
+        createdAt: db.serverDate(),
+      },
+    })
+    return { state, completed, added, names }
+  })
 }
 
 async function cookSelected(householdId, state, actorOpenId = '') {
@@ -1150,15 +1170,25 @@ exports.main = async (event = {}) => {
   if (!OPENID) return { success: false, message: '无法识别当前微信用户' }
 
   try {
-    const readActions = ['bootstrap']
+    await security.guard(OPENID, 'kitchen', event.action, event)
+    const readActions = ['bootstrap', 'expenseReport', 'expenseRecords']
     const writeActions = ['saveState', 'applyPatch', 'resetState', 'generateShopping', 'completePurchase', 'cookSelected', 'createUploadPath', 'scanReceipt', 'saveCustomRecipe', 'deleteCustomRecipe', 'saveHouseholdRecipeImage', 'deleteHouseholdRecipeImage']
     if (readActions.includes(event.action)) await requirePermission(OPENID, 'kitchen:read')
     else if (writeActions.includes(event.action)) await requirePermission(OPENID, 'kitchen:write')
 
     const householdId = await resolveHouseholdId(OPENID)
+    if (['completePurchase', 'expenseReport', 'expenseRecords'].includes(event.action) && event.householdId && event.householdId !== householdId) throw new Error('家庭厨房已切换，请刷新后重试')
+
+    if (event.action === 'expenseReport') {
+      return { success: true, data: await withExpenses(() => expenseReport(db, householdId, event.options)) }
+    }
+
+    if (event.action === 'expenseRecords') {
+      return { success: true, data: await withExpenses(() => expenseRecords(db, householdId, event.options)) }
+    }
 
     if (event.action === 'createUploadPath') {
-      return { success: true, data: createUploadPath(OPENID, event.kind, event.extension) }
+      return { success: true, data: await createUploadPath(OPENID, householdId, event.kind, event.extension) }
     }
 
     if (event.action === 'bootstrap') {
@@ -1181,7 +1211,7 @@ exports.main = async (event = {}) => {
     }
 
     if (event.action === 'scanReceipt') {
-      return { success: true, data: await scanReceipt(OPENID, event) }
+      return { success: true, data: await scanReceipt(OPENID, householdId, event) }
     }
 
     if (event.action === 'saveCustomRecipe') {
@@ -1208,7 +1238,7 @@ exports.main = async (event = {}) => {
     }
 
     if (event.action === 'completePurchase') {
-      return { success: true, data: await completePurchase(householdId, state, event.options || {}, OPENID) }
+      return { success: true, data: await completePurchase(householdId, event.options || {}, OPENID) }
     }
 
     if (event.action === 'cookSelected') {
@@ -1218,6 +1248,6 @@ exports.main = async (event = {}) => {
     throw new Error('不支持的厨房操作')
   } catch (error) {
     console.error('kitchen function failed', error)
-    return { success: false, message: error.message || '厨房云服务暂时不可用' }
+    return { success: false, message: error.message || '厨房云服务暂时不可用', code: error.code, retryAfterSeconds: error.retryAfterSeconds }
   }
 }

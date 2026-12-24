@@ -1,10 +1,13 @@
 const cloud = require('wx-server-sdk')
 const defaultTemplate = require('./template-config')
 const defaultDinnerTemplate = require('./dinner-template-config')
+const { expiringSummary } = require('./summary')
+const { createSecurity, isMissingDocument, isMissingCollection } = require('./security')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 
 const db = cloud.database()
+const security = createSecurity(db)
 const command = db.command
 const preferences = db.collection('notification_preferences')
 const members = db.collection('household_members')
@@ -26,15 +29,12 @@ function safeText(value, fallback = '', maxLength = 80) {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : fallback
 }
 
-function isMissingDocument(error) {
-  return /does not exist|not exist|DATABASE_REQUEST_FAILED/i.test(error && (error.message || error.errMsg) || '')
-}
-
 async function readDocument(collection, id) {
   try {
     return (await collection.doc(id).get()).data || null
   } catch (error) {
-    if (isMissingDocument(error)) return null
+    // Reminder settings and sent reminders are optional, so their collections may not exist yet.
+    if (isMissingDocument(error) || isMissingCollection(error)) return null
     throw error
   }
 }
@@ -304,7 +304,7 @@ async function claimSend(sendId, data) {
   try {
     await add()
   } catch (error) {
-    if (!/-502005|COLLECTION_NOT_EXIST|collection not exist/i.test(error && (error.message || error.errMsg) || '')) throw error
+    if (!isMissingCollection(error)) throw error
     await db.createCollection('reminder_sends')
     await add()
   }
@@ -384,6 +384,7 @@ exports.main = async (event = {}) => {
   }
   if (!OPENID) return { success: false, message: '无法识别当前微信用户' }
   try {
+    await security.guard(OPENID, 'reminders', event.action, event)
     await requireActiveUser(OPENID)
     if (event.action === 'getPreference') return { success: true, data: await getPreference(OPENID) }
     if (event.action === 'savePreference') return { success: true, data: await savePreference(OPENID, event.payload) }
@@ -391,6 +392,6 @@ exports.main = async (event = {}) => {
     throw new Error('不支持的提醒操作')
   } catch (error) {
     console.error('reminders function failed', error)
-    return { success: false, message: error.message || '提醒服务暂时不可用' }
+    return { success: false, message: error.message || '提醒服务暂时不可用', code: error.code, retryAfterSeconds: error.retryAfterSeconds }
   }
 }

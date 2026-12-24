@@ -1,0 +1,1 @@
+{"_id":"security","ocrEnabled":true,"uploadsEnabled":true,"ocrUserDailyLimit":30,"ocrHouseholdDailyLimit":90,"ocrGlobalDailyLimit":300,"uploadUserDailyLimit":50,"uploadHouseholdDailyLimit":150,"uploadGlobalDailyLimit":1000}

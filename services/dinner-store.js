@@ -155,6 +155,7 @@ class DinnerStore {
 
   // Reacts to recipes, preferences or the household changing underneath the current menu.
   handleSourceChange() {
+    this.rememberSettledPurchase()
     if (store.householdId && this.state.householdId && store.householdId !== this.state.householdId) {
       this.state = emptyState({ householdId: store.householdId })
       this.persist()
@@ -238,9 +239,24 @@ class DinnerStore {
     return planner.shoppingItemsFor(this.recipesOf(this.state.dishes), this.state.servings).map((item) => item.id).filter((id) => !needed.has(id))
   }
 
+  // Rows of a purchase that is still unconfirmed stay as they were sent; changing them would put bought food back on the
+  // list once the cloud turns out to have finished it.
   writeShopping() {
     const bought = new Set(this.state.bought)
-    return store.setDinnerShopping(this.shoppingItems().filter((item) => !bought.has(item.id)))
+    const purchase = store.unsettledPurchase()
+    const sent = (item) => purchase && purchase.ids.includes(item.id) && store.findShopping(item.id)
+    return store.setDinnerShopping(this.shoppingItems().filter((item) => !bought.has(item.id)).map((item) => {
+      const row = sent(item)
+      return row ? { ...item, quantity: row.purchaseQuantity, sources: row.sources } : item
+    }))
+  }
+
+  // A purchase whose answer got lost still counts as bought once its rows are gone from the list.
+  rememberSettledPurchase() {
+    const bought = unique(this.state.bought.concat(store.settlePurchase()))
+    if (bought.length === this.state.bought.length) return
+    this.state = { ...this.state, bought }
+    this.persist()
   }
 
   // Rebuilds the whole list on request, including things bought earlier today.
@@ -251,13 +267,12 @@ class DinnerStore {
     return this.writeShopping()
   }
 
-  // Clears ticked rows; the optional handler lets pantry users also record what they bought.
-  finishShopping(finish = () => store.clearPurchased()) {
-    const bought = store.purchasePlan().selected.map((item) => item.id)
-    const count = finish()
-    this.state = { ...this.state, bought: unique(this.state.bought.concat(bought)) }
+  // Runs the given way of finishing a purchase, then remembers the rows so later menu edits do not ask for them again.
+  async finishShopping(boughtIds, finish) {
+    const result = await finish()
+    this.state = { ...this.state, bought: unique(this.state.bought.concat(boughtIds)) }
     this.persist()
-    return count
+    return result
   }
 
   swap(id) {
@@ -288,6 +303,14 @@ class DinnerStore {
     this.update({ planned: true, dishes, status: dishes.length ? this.state.status : 'open' })
     return !selected
   }
+
+  // A complete meal joining a full table needs a decision: eat only that, or cook it for one person.
+  needsMealChoice(id) {
+    const recipe = store.findRecipe(id)
+    return Boolean(recipe && !this.state.dishes.includes(id) && planner.classifyRecipe(recipe) === 'meal' && planner.isSharedTable(this.recipesOf(this.state.dishes)))
+  }
+
+  serveOnly(id) { this.update({ planned: true, dishes: [id] }) }
 
   // Resizes an untouched menu to the new head count; a customised menu only changes its amounts.
   adjustServings(delta) {
@@ -468,12 +491,15 @@ class DinnerStore {
     const recipe = store.findRecipe(id)
     if (!recipe) return null
     const { omittedIds, omitNotice } = preferenceStore.recipeMeta(recipe)
+    const menu = this.recipesOf(this.state.dishes)
+    const slot = planner.classifyRecipe(recipe)
+    const { servings } = this.state
     return {
       ...recipe,
       omitNotice,
-      slotLabel: planner.SLOT_LABELS[planner.classifyRecipe(recipe)],
-      servings: this.state.servings,
-      ingredientsView: store.ingredientsView(planner.dishIngredients(recipe, this.state.servings, Math.max(1, this.state.dishes.length)), omittedIds),
+      slotLabel: planner.SLOT_LABELS[slot],
+      amountTitle: `今晚 ${slot === 'meal' ? planner.mealPortions(recipe, servings, menu) : servings} 人的用量`,
+      ingredientsView: store.ingredientsView(planner.dishIngredients(recipe, servings, menu), omittedIds),
       steps: store.recipeSteps(recipe),
     }
   }
@@ -481,7 +507,9 @@ class DinnerStore {
   view() {
     const { dishes, votes, status, shared, servings, dirty, planned, shareToken } = this.state
     const wantedBy = this.wantedBy()
+    const menu = this.recipesOf(dishes)
     const decorate = (recipe) => {
+      const slot = planner.classifyRecipe(recipe)
       const names = wantedBy[recipe.id] || []
       const mainIds = new Set(planner.mainIngredientIds(recipe))
       const { excludedBy, omitted, omittedIds } = preferenceStore.recipeMeta(recipe)
@@ -491,7 +519,8 @@ class DinnerStore {
         time: recipe.time,
         imageFileId: recipe.imageFileId,
         catalogImageFileId: recipe.catalogImageFileId,
-        slotLabel: planner.SLOT_LABELS[planner.classifyRecipe(recipe)],
+        slotLabel: planner.SLOT_LABELS[slot],
+        portionText: slot === 'meal' && dishes.includes(recipe.id) ? `${planner.mealPortions(recipe, servings, menu)} 人份` : '',
         mainText: recipe.ingredients.filter((item) => mainIds.has(item[0]) && !omittedIds.includes(item[0])).map((item) => item[1]).slice(0, 3).join('、'),
         avoidText: excludedBy.length ? `有人忌口：${excludedBy.join('、')}` : omitted.length ? `别放${omitted.join('、')}（有人不吃）` : '',
         wantedCount: names.length,
@@ -506,7 +535,7 @@ class DinnerStore {
       decided,
       planned,
       voterCount: votes.voterCount,
-      dishes: this.recipesOf(dishes).map(decorate),
+      dishes: menu.map(decorate),
       wanted,
       canFollowVotes: wanted.length > 0 && this.votedMenu().join() !== dishes.join(),
       canShare: Boolean(shareToken && dishes.length),

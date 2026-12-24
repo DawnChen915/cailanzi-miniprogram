@@ -1,0 +1,62 @@
+<view class="expense-page">
+  <view class="expense-hero" style="padding-top: {{headerPaddingTop}}px;">
+    <image class="expense-hero-bg" src="/assets/backgrounds/expenses-header-v1.jpg" mode="aspectFill" />
+    <view class="expense-hero-content">
+      <view class="expense-nav"><view class="back-control" role="button" aria-label="返回" bindtap="goBack"><image src="/assets/icons/arrow-left.svg" mode="aspectFit" /></view><text>花费报告</text><view class="nav-spacer"></view></view>
+      <view class="hero-copy"><text class="hero-kicker">全家一起记</text><text class="hero-description">每次买菜花了多少，都在这里</text></view>
+    </view>
+  </view>
+
+  <view class="expense-content">
+    <view class="period-surface">
+      <view class="segmented"><view class="{{mode === 'month' ? 'active' : ''}}" role="button" data-mode="month" bindtap="changeMode">月度</view><view class="{{mode === 'year' ? 'active' : ''}}" role="button" data-mode="year" bindtap="changeMode">年度</view></view>
+      <picker mode="date" fields="{{mode === 'month' ? 'month' : 'year'}}" start="2000-01-01" end="2099-12-31" value="{{mode === 'month' ? month : year}}" bindchange="pickPeriod"><view class="period-picker">{{periodLabel}} ▾</view></picker>
+    </view>
+
+    <view wx:if="{{error}}" class="status-card"><text>{{error}}</text><view class="retry-control" role="button" bindtap="loadReport">重新加载</view></view>
+    <view wx:elif="{{loading && !summary}}" class="status-card">正在整理花费记录…</view>
+
+    <block wx:if="{{summary}}">
+      <view class="summary-card">
+        <image class="card-illustration" src="/assets/icons/expense-basket.svg" mode="aspectFit" />
+        <text class="card-title">{{mode === 'month' ? '这个月买菜' : '这一年买菜'}}</text>
+        <text class="card-amount">¥{{summary.totalText}}</text>
+        <text class="card-meta">买了 {{summary.count}} 次{{summary.recordedCount ? '，平均每次 ¥' + summary.averageText : ''}}</text>
+        <text wx:if="{{summary.missingCount}}" class="card-meta missing">其中 {{summary.missingCount}} 次没填金额，没有算进来</text>
+      </view>
+
+      <view wx:if="{{mode === 'month'}}" class="report-card">
+        <view class="calendar-weekdays"><text wx:for="{{weekdays}}" wx:key="*this">{{item}}</text></view>
+        <view class="calendar-grid">
+          <view wx:for="{{calendarDays}}" wx:key="key" class="calendar-day {{item.blank ? 'blank' : ''}} {{item.count ? 'has-records' : ''}} {{item.weekend ? 'weekend' : ''}} {{item.selected ? 'selected' : ''}}" data-date="{{item.dateKey}}" bindtap="openDay">
+            <block wx:if="{{!item.blank}}"><text class="calendar-date {{item.today ? 'today' : ''}}">{{item.day}}</text><text class="calendar-amount {{item.missing ? 'has-missing' : ''}}">{{item.amountText || '—'}}</text><text wx:if="{{item.count}}" class="calendar-count">{{item.count}}次</text></block>
+          </view>
+        </view>
+        <view class="calendar-legend"><text>点日期看当天明细，单位：元</text><text wx:if="{{summary.missingCount}}" class="missing">黄色表示有没填金额的</text></view>
+      </view>
+
+      <view wx:else class="report-card">
+        <view class="month-grid">
+          <view wx:for="{{buckets}}" wx:key="key" class="month-cell" role="button" data-month="{{item.key}}" bindtap="openMonth"><text class="month-name">{{item.label}}</text><text class="month-amount {{item.count ? '' : 'empty'}}">{{item.count ? (item.recordedCount ? item.totalText : '未记') : '—'}}</text><text class="month-count">{{item.count ? item.count + ' 次' : '没有记录'}}</text><text wx:if="{{item.missingCount}}" class="missing">{{item.missingCount}} 次没填</text></view>
+        </view>
+        <view class="calendar-legend"><text>点月份看日历，单位：元</text></view>
+      </view>
+
+      <text class="report-help">买菜时在清单页点“买好了”，填上金额就会记到这里。以前买的不会补算。</text>
+    </block>
+  </view>
+</view>
+
+<view wx:if="{{detailOpen}}" class="detail-mask" bindtap="closeDetails" catchtouchmove="noop">
+  <view class="detail-panel" catchtap="noop">
+    <view class="detail-head"><text>{{selectedDateLabel}}买菜</text><view class="detail-close" role="button" aria-label="关闭当天明细" bindtap="closeDetails">×</view></view>
+    <view class="detail-total"><text>{{selectedDaySummary.recordedCount ? '¥' + selectedDaySummary.totalText : (selectedDaySummary.count ? '没填金额' : '没有花费')}}</text><text wx:if="{{selectedDaySummary.count}}">买了 {{selectedDaySummary.count}} 次{{selectedDaySummary.missingCount ? '，' + selectedDaySummary.missingCount + ' 次没填金额' : ''}}</text></view>
+    <scroll-view scroll-y class="detail-scroll">
+      <view wx:for="{{rows}}" wx:key="id" class="expense-row"><view class="expense-copy"><text class="record-date">{{item.actorName}}</text><text class="record-names">{{item.namesText}}</text></view><text class="record-amount {{item.hasAmount ? '' : 'missing'}}">{{item.hasAmount ? '¥' + item.amountText : '没填金额'}}</text></view>
+      <text wx:if="{{!rows.length && !loadingRecords && !detailError}}" class="empty-copy">这天没有买菜记录。</text>
+      <text wx:if="{{loadingRecords}}" class="empty-copy">正在加载明细…</text>
+      <view wx:if="{{detailError}}" class="detail-error"><text>{{detailError}}</text><view class="retry-control" role="button" bindtap="retryRecords">重试</view></view>
+      <view wx:if="{{nextCursor && !loadingRecords && !detailError}}" class="retry-control" role="button" bindtap="moreRecords">加载更多</view>
+    </scroll-view>
+  </view>
+</view>

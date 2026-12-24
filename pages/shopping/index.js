@@ -1,6 +1,7 @@
 const { store, categories, categoryOrder, units } = require('../../services/kitchen-store')
 const { authStore } = require('../../services/auth-store')
 const { dinnerStore } = require('../../services/dinner-store')
+const { parseAmountCents, purchaseFingerprint } = require('../../utils/expense')
 const { getHeaderPaddingTop, updateTabBar } = require('../../utils/layout')
 const { showShareMenu, createShareAppMessage, createShareTimeline } = require('../../utils/share')
 
@@ -46,6 +47,11 @@ Page({
     categoryOptions: categoryOrder.map((id) => ({ id, label: categories[id].label })),
     unitOptions: units,
     purchaseModalOpen: false,
+    purchaseToPantry: false,
+    purchaseCount: 0,
+    purchaseAmount: '',
+    purchaseResumed: false,
+    finishingPurchase: false,
     shoppingPosterHeight: 1800,
     savingShoppingPoster: false,
   },
@@ -91,16 +97,6 @@ Page({
     if (!await authStore.requirePermission('kitchen:write')) return
     store.needBasic(event.currentTarget.dataset.id)
     wx.showToast({ title: '已加到清单', icon: 'none' })
-  },
-
-  async finishShopping() {
-    if (!await authStore.requirePermission('kitchen:write')) return
-    try {
-      dinnerStore.finishShopping()
-      wx.showToast({ title: this.data.groups.length ? '买到的已划掉' : '都买齐啦', icon: 'success' })
-    } catch (error) {
-      wx.showToast({ title: error.message, icon: 'none' })
-    }
   },
 
   async toggleShopping(event) {
@@ -171,27 +167,86 @@ Page({
     wx.showToast({ title: '已从清单移除', icon: 'success' })
   },
 
-  async completePurchase() {
+  finishShopping() { return this.openPurchase(false) },
+  completePurchase() { return this.openPurchase(true) },
+
+  // Opens the cost sheet. Each purchase gets one operation ID, so confirming again after a lost reply is recorded once,
+  // even when the sheet was closed in between.
+  async openPurchase(purchaseToPantry) {
     if (!await authStore.requirePermission('kitchen:write')) return
-    const plan = store.purchasePlan()
-    if (!plan.selected.length) return wx.showToast({ title: '请先勾选已经买到的食材', icon: 'none' })
+    const { selected } = store.purchasePlan()
+    if (!selected.length) return wx.showToast({ title: '请先勾选已经买到的食材', icon: 'none' })
+    const fingerprint = purchaseFingerprint(store.state.shopping)
+    const unsettled = store.unsettledPurchase()
+    const resumed = unsettled && unsettled.fingerprint === fingerprint && unsettled.addToPantry === purchaseToPantry ? unsettled : null
+    this.purchase = {
+      operationId: resumed ? resumed.operationId : `purchase-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+      householdId: store.householdId,
+      fingerprint,
+      ids: selected.map((item) => item.id),
+    }
+    this.purchaseAttempt = resumed ? resumed.attempt : 0
     this.setTabBarHidden(true)
-    this.setData({ purchaseModalOpen: true })
+    this.setData({ purchaseModalOpen: true, purchaseToPantry, purchaseCount: selected.length, purchaseAmount: resumed ? resumed.amount : '', purchaseResumed: Boolean(resumed) })
   },
 
   closePurchaseModal() {
+    if (this.data.finishingPurchase) return
+    this.hidePurchaseModal()
+    // Shows whether the cloud finished it after all, instead of leaving the rows ticked until the next refresh.
+    if (store.unsettledPurchase()) store.loadCloudData()
+  },
+
+  hidePurchaseModal() {
     this.setData({ purchaseModalOpen: false })
     this.setTabBarHidden(false)
   },
 
-  finishPurchase(event) {
+  inputPurchaseAmount(event) { this.setData({ purchaseAmount: event.detail.value }) },
+
+  async finishPurchase() {
+    if (this.data.finishingPurchase) return
+    const { purchaseAmount: amount, purchaseToPantry: addToPantry } = this.data
+    this.setData({ finishingPurchase: true })
+    this.purchaseAttempt += 1
     try {
-      const count = dinnerStore.finishShopping(() => store.completePurchase({ expireDate: this.data.purchaseExpireDate }))
-      this.closePurchaseModal()
-      wx.showToast({ title: addToPantry ? `已清除 ${result.completed} 项，新增 ${result.added} 种食材` : `已清除 ${result.completed} 项`, icon: 'success' })
+      const hasAmount = parseAmountCents(amount) !== null
+      const { recorded, completed, added } = await dinnerStore.finishShopping(this.purchase.ids, () => store.submitPurchase({ ...this.purchase, attempt: this.purchaseAttempt, amount, addToPantry }))
+      this.hidePurchaseModal()
+      if (hasAmount && !recorded) wx.showModal({ title: '这次花费没有记上', content: '清单已经划掉，但云端还没更新，暂时记不了花费。', showCancel: false })
+      else if (addToPantry && recorded) wx.showToast({ title: `买好 ${completed} 样，入库 ${added} 样`, icon: 'none' })
+      else wx.showToast({ title: hasAmount ? '买到的已划掉，花费已记' : this.data.groups.length ? '买到的已划掉' : '都买齐啦', icon: 'none' })
     } catch (error) {
+      if (error.offline) return this.offerOfflinePurchase(addToPantry, amount)
+      if (/已变化|已切换/.test(error.message)) this.hidePurchaseModal()
       wx.showToast({ title: error.message, icon: 'none' })
+    } finally {
+      this.setData({ finishingPurchase: false })
     }
+  },
+
+  // Shops often have no signal. The list can still be finished on this phone, but a typed cost is never dropped silently.
+  offerOfflinePurchase(addToPantry, amount) {
+    // An earlier try may have stocked the pantry already; doing it here as well would store everything twice.
+    const unsettled = store.unsettledPurchase()
+    if (addToPantry && unsettled && unsettled.ids.some((id) => this.purchase.ids.includes(id))) return wx.showToast({ title: '没连上网，等有网了再点一次', icon: 'none' })
+    const finish = async () => {
+      try {
+        await dinnerStore.finishShopping(this.purchase.ids, () => (addToPantry ? store.completePurchase({ addToPantry }) : store.clearPurchased()))
+        this.hidePurchaseModal()
+        wx.showToast({ title: addToPantry ? '没连上网，先在本机划掉并入库' : '没连上网，先在本机划掉了', icon: 'none' })
+      } catch (error) {
+        wx.showToast({ title: error.message, icon: 'none' })
+      }
+    }
+    if (parseAmountCents(amount) === null) return finish()
+    wx.showModal({
+      title: '没连上网，花费还没记',
+      content: '可以先划掉清单，但这次花费不会记录；也可以等有网了再点一次。',
+      confirmText: '先划掉',
+      cancelText: '等有网',
+      success: ({ confirm }) => { if (confirm) finish() },
+    })
   },
 
   setTabBarHidden(hidden) {

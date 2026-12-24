@@ -31,6 +31,7 @@ function activityText(activity, household) {
     recipe_wanted: `想吃${recipes}`,
     cooking_completed: `做了${recipes}`,
     dinner_decided: `定了今晚吃${recipes}`,
+    purchase_completed: `买了${activity.detail || '食材'}`,
     household_created: '创建了家庭厨房',
     household_renamed: '修改了家庭名称',
     member_joined: '加入了家庭',
@@ -41,7 +42,7 @@ function activityText(activity, household) {
 }
 
 function decorateActivities(items, household) {
-  const iconMap = { recipe_wanted: '想', cooking_completed: '✓', dinner_decided: '✓', member_joined: '+', member_removed: '−', owner_transferred: '主', household_created: '家', household_renamed: '家' }
+  const iconMap = { recipe_wanted: '想', cooking_completed: '✓', dinner_decided: '✓', purchase_completed: '买', member_joined: '+', member_removed: '−', owner_transferred: '主', household_created: '家', household_renamed: '家' }
   return (Array.isArray(items) ? items : []).map((activity) => ({
     ...activity,
     text: activityText(activity, household),

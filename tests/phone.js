@@ -23,6 +23,10 @@ class Phone {
     this.storage = options.storage || new Map()
     this.online = options.online !== false
     this.missingFunctions = options.missingFunctions || []
+    // Actions the cloud still carries out while the answer never arrives.
+    this.lostReplies = []
+    // Pictures on this phone, by local path.
+    this.files = new Map()
     this.modules = new Map()
     this.toasts = []
     this.modals = []
@@ -60,15 +64,24 @@ class Phone {
       switchTab: ({ url }) => { phone.route = url },
       navigateTo: ({ url }) => { phone.route = url },
       navigateBack: () => { phone.route = 'back' },
+      getFileInfo: ({ filePath, success, fail }) => (phone.files.has(filePath) ? success({ size: phone.files.get(filePath).length }) : fail(new Error('getFileInfo:fail'))),
       cloud: {
         init() {},
+        uploadFile: ({ cloudPath, filePath, success }) => {
+          const fileID = `cloud://test/${cloudPath}`
+          phone.cloud.files.set(fileID, phone.files.get(filePath))
+          success({ fileID })
+        },
+        deleteFile: ({ fileList }) => { fileList.forEach((fileID) => phone.cloud.files.delete(fileID)) },
         callFunction: async ({ name, data }) => {
           phone.pending += 1
           try {
             await Promise.resolve()
             if (!phone.online) throw new Error('request:fail')
             if (phone.missingFunctions.includes(name)) throw new Error('FunctionName parameter could not be found')
-            return { result: await phone.cloud.call(phone.openId, name, data) }
+            const result = await phone.cloud.call(phone.openId, name, data)
+            if (phone.lostReplies.includes(data.action)) throw new Error('cloud.callFunction:fail timeout')
+            return { result }
           } finally {
             phone.pending -= 1
           }

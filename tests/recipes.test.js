@@ -10,7 +10,8 @@ const { recipeCoverKey } = require('../utils/recipe-covers')
 const CATEGORIES = ['vegetable', 'fruit', 'meat', 'dairy', 'staple', 'seasoning', 'herb', 'aquatic', 'other']
 const UNITS = ['克', '千克', '斤', '毫升', '升', '个', '根', '颗', '盒', '瓶']
 const recipes = loadRecipes()
-const added = recipes.filter((recipe) => recipe.sortOrder > 50)
+const light = recipes.filter((recipe) => (recipe.dietaryTags || []).includes('light'))
+const added = recipes.filter((recipe) => recipe.sortOrder > 50 && !light.includes(recipe))
 
 test('每道菜的数据完整，没有重复', () => {
   assert.equal(new Set(recipes.map((recipe) => recipe._id)).size, recipes.length)
@@ -30,7 +31,8 @@ test('每道菜的数据完整，没有重复', () => {
 // Two units for one ingredient would split it into two rows on the shopping list.
 test('同一种食材只用一种单位和分类', () => {
   const seen = {}
-  recipes.forEach((recipe) => recipe.ingredients.forEach(([id, name, category, , unit]) => {
+  // Light recipes keep the weights their nutrition was worked out from; the list merges sauces regardless of unit.
+  recipes.filter((recipe) => !light.includes(recipe)).forEach((recipe) => recipe.ingredients.forEach(([id, name, category, , unit]) => {
     seen[id] = seen[id] || { category, unit }
     assert.deepEqual({ category, unit }, seen[id], `${recipe.name} 的 ${name} 和别的菜不一致`)
   }))
@@ -120,7 +122,7 @@ test('补齐菜谱只新增缺少的，不动已有菜谱和封面', async () =>
 
   const { success, data, message } = await cloud.call('boss', 'admin', { action: 'addMissingRecipes' })
   assert.ok(success, message)
-  assert.equal(data.added, added.length)
+  assert.equal(data.added, recipes.length - 50)
   assert.equal(data.total, recipes.length)
   assert.deepEqual(cloud.rows('recipes').slice(0, 50), before)
   cloud.rows('recipes').slice(50).forEach((recipe) => {

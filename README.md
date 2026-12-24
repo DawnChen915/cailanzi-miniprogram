@@ -34,11 +34,11 @@ node scripts/configure-local.mjs
 
 脚本会生成被 Git 忽略的 `utils/local-config.js`，并同步本地微信开发者工具项目配置中的 AppID。`.env` 和生成文件不要提交；公开仓库只保留 `.env.example`。
 
-页面采用离线优先策略：先从 `wx.getStorageSync` 恢复界面，再从云端读取当前微信用户的数据；云端暂不可用时，配菜、定菜和买菜清单仍可在当前设备继续使用，只有“发给家人选”需要联网。
+页面采用离线优先策略：先从 `wx.getStorageSync` 恢复界面，再从云端读取当前微信用户的数据；云端暂不可用时，配菜、定菜和买菜清单仍可在当前设备继续使用，只有“发给家人选”和记录买菜花费需要联网。
 
 ## 菜谱来源
 
-现有 100 道公共菜谱：荤菜 24、素菜 40、汤 30、主食 6。`source` 为 `adapted-from-howtocook` 的菜谱参考并改编自 [Anduin2017/HowToCook](https://github.com/Anduin2017/HowToCook)（Unlicense）。原始做法已按本项目的人数换算和买菜清单字段进行精简整理。`source` 为 `cailanzi-original` 的是按家常做法自己写的。
+现有 112 道公共菜谱：荤菜 28、素菜 41、汤 31、主食 6、完整一餐 6，其中 12 道是带营养数据的[轻食](docs/light-meal-recipes.md)。`source` 为 `adapted-from-howtocook` 的菜谱参考并改编自 [Anduin2017/HowToCook](https://github.com/Anduin2017/HowToCook)（Unlicense）。原始做法已按本项目的人数换算和买菜清单字段进行精简整理。`source` 为 `cailanzi-original` 的是按家常做法自己写的。
 
 公共菜谱数据以云数据库 `recipes` 集合为准。`database/recipes.import.json` 已按微信云开发导入要求整理为 JSON Lines 格式（一行一个菜谱对象），首次部署时可直接导入 `recipes` 集合。公共菜谱缺少人工维护的热量时，会根据食材、用量和基础份数展示“约千卡/人”的估算值。家庭成员自建的餐谱保存在 `custom_recipes` 集合，可记录成品图和每人份热量，并只对当前家庭可见；公共菜谱的家庭成品图保存在 `recipe_household_images`，同一家庭共享、不同家庭隔离。
 
@@ -81,9 +81,10 @@ wx.cloud.callFunction({ name: 'admin', data: { action: 'addMissingRecipes' } }).
 
 ## 今晚菜单怎么工作
 
-- 每天自动配一桌：1 人一荤一素；2–3 人一荤一素一汤；4 人两荤一素一汤；5–6 人两荤两素一汤；7–8 人三荤两素一汤。面、饭、粥、饺子不会自动配，可以自己加。
+- 每天自动配一桌：1 人一荤一素；2–3 人一荤一素一汤；4 人两荤一素一汤；5–6 人两荤两素一汤；7–8 人三荤两素一汤。面、饭、粥、饺子和“完整一餐”不会自动配，可以自己加。
 - 前两天吃过的菜只有在同类没有别的可选时才会再出现，一周内吃过的很少再出现；忌口和“减少推荐”的菜不会配，收藏和喜欢的更常出现，超过常用时长的更少出现。
 - 用量按人数换算。菜谱原本是单独一道菜的量，所以菜多时每道会相应减量，个数取整。
+- “完整一餐”（如柠檬鸡胸糙米饭）按每人一份算用量。加到已经配好的一桌时会先问：只吃它，还是留着其他菜、只给一个人做一份。
 - “发给家人选”会带上今晚的菜和每类一道备选。打开链接的人不会加入家庭，只能看到这一桌并选择想吃的菜；链接只在当天有效，拿到链接的人都能点菜。
 - 同一家庭每天只有一桌菜，成员看到的是同一份。家庭成员在菜谱里点“想吃”，也会出现在今晚菜单里。
 - 定菜后生成买菜清单；之后换菜或改人数，清单会跟着更新，已勾选、已买好和手动添加的项目会保留。
@@ -93,6 +94,10 @@ wx.cloud.callFunction({ name: 'admin', data: { action: 'addMissingRecipes' } }).
 ## 食材库存（可选）
 
 库存不再是主流程，配菜和清单都不依赖它。以前记录的数据原样保留，从“我的 → 食材库存”进入；有库存记录时，“我的 → 提醒”里会多出临期提醒，清单页也会多一个“买好了，并记入库存”。
+
+## 买菜花费
+
+在清单页点“买好了”会弹出一个小窗，可以填这次一共花了多少，不填也能完成。金额在“我的 → 花费报告”按月历和年度查看，全家共用。统计规则见 [买菜花费说明](docs/expense-reports.md)。
 
 ## 数据库集合
 
@@ -108,13 +113,16 @@ wx.cloud.callFunction({ name: 'admin', data: { action: 'addMissingRecipes' } }).
 - `dinner_tables`：每个家庭每天一桌菜；文档 ID 为 `家庭ID_日期`，包含菜单、备选、状态和分享 token
 - `dinner_votes`：每个人在每桌菜上的选择；文档 ID 由桌子和 OpenID 哈希得到，同一人重复提交只保留最新一次
 - `kitchen_states`：每个家庭一份厨房状态；文档 ID 使用家庭 ID，旧的个人状态会在首次建立家庭时自动迁移
+- `kitchen_expenses`：每次买菜的花费，按家庭共享；首次记账时由 `kitchen` 自动创建，创建后同样要把权限设为“仅管理端可读写”
 - `kitchen_operations`：家庭食材、清单和今晚菜单增量同步的幂等操作记录
 - `operation_logs`：厨房状态同步和成员管理的内部审计记录，不直接展示给家庭成员
 - `meal_wishes`：每位成员当天想吃的菜；同一成员、日期和菜谱只有一条当前记录
-- `family_activities`：想吃、定菜和家庭成员变更等用户可读动态
+- `family_activities`：想吃、定菜、买菜和家庭成员变更等用户可读动态
 - `notification_preferences`：每位成员的菜单提醒和临期提醒设置，以及各自可用的订阅次数
 - `reminder_sends`：按成员、家庭和日期去重的提醒发送记录
-- `app_settings`：云端功能配置；菜单提醒使用 `dinner_reminder_template` 文档，临期提醒使用 `reminder_template` 文档
+- `app_settings`：云端功能配置；菜单提醒使用 `dinner_reminder_template` 文档，临期提醒使用 `reminder_template` 文档，上传和小票识别的开关与额度使用 `security` 文档
+- `security_counters`：每人每分钟的调用次数和每日额度；第一次调用时自动创建，创建后同样要把权限设为“仅管理端可读写”
+- `security_uploads`：图片上传凭证，创建方式和权限同上
 - `recipe_preferences`：每位成员自己的收藏、反馈、忌口和做饭时长偏好
 - `cooking_history`：旧版的做菜记录，新版不再写入，避开重复改用 `dinner_tables`
 - `orders`：后续商业化版本的用户订单
@@ -126,18 +134,20 @@ wx.cloud.callFunction({ name: 'admin', data: { action: 'addMissingRecipes' } }).
 
 - `auth`：静默建立微信账号、读取当前用户、更新头像昵称并下发权限
 - `dinner`：今晚菜单的读取与保存、免加入的点菜链接、家人选择，以及仅管理员可用的使用统计
-- `kitchen`：初始化、菜谱读取、清单与库存同步、小票识别，并校验账号状态
+- `kitchen`：初始化、菜谱读取、清单与库存同步、完成采购与花费报告、小票识别，并校验账号状态
 - `household`：创建个人家庭、生成邀请、加入/退出家庭、管理成员和维护当日想吃状态
 - `reminders`：保存个人提醒设置、登记订阅授权，并由定时触发器发送菜单提醒和临期提醒
 - `recommendations`：保存个人菜谱偏好，并保留旧版做菜记录接口
 - `orders`：后续商业化版本预留，当前小程序未调用
 - `admin`：管理员订单和菜谱操作，包括补齐新菜谱，以 `admins` 集合为最终授权依据
 
-首次部署时，依次右键 `auth`、`household`、`dinner`、`kitchen`、`reminders`、`recommendations` 云函数目录，选择“上传并部署：云端安装依赖”。`kitchen` 云函数包含 `config.json`，用于声明 `ocr.printedText` 云调用权限；`reminders` 的 `config.json` 会声明订阅消息云调用权限并创建每 10 分钟触发一次的定时器。使用“扫小票入库”前，需要确认当前云环境已支持 OCR 云调用。小票图片会先在客户端压缩，云函数只接受 2MB 以内的 JPG/PNG，并在识别后尽力删除临时云文件。真实小票 OCR 会记录到当前用户的 `users` 文档里，默认每人每天最多识别 30 次，用于控制免费额度和异常调用。调试解析规则时，可以在云函数测试里调用 `kitchen` 的 `scanReceipt`，直接传 `{ "action": "scanReceipt", "lines": ["生菜 400g", "鸡腿肉 260克", "2x 鸡蛋", "大米 1袋", "青椒 半斤"] }`，这种文本调试不会调用 OCR，也不会消耗每日额度。启用订单或管理后台时，再部署 `orders`、`admin`。
+所有云函数都有调用频率限制，上传图片和识别小票另有每日额度，规则和临时关闭方法见 [防滥用说明](docs/abuse-protection.md)。
 
-安全更新后，小票和菜谱图片必须先调用 `kitchen/createUploadPath` 获取绑定当前微信用户的上传路径，云函数会在保存或删除前复核路径、文件大小和图片格式。部署本版本时需同步更新小程序端和 `kitchen` 云函数；重新部署 `household` 后请重新生成家庭邀请，新的邀请会使该家庭此前的邀请链接失效。
+给已上线的环境更新时，按 [上线清单](docs/release-checklist.md) 的顺序做。首次部署时，依次右键 `auth`、`household`、`dinner`、`kitchen`、`reminders`、`recommendations` 云函数目录，选择“上传并部署：云端安装依赖”。`kitchen` 云函数包含 `config.json`，用于声明 `ocr.printedText` 云调用权限；`reminders` 的 `config.json` 会声明订阅消息云调用权限并创建每 10 分钟触发一次的定时器。使用“扫小票入库”前，需要确认当前云环境已支持 OCR 云调用。小票图片会先在客户端压缩，云函数只接受 2MB 以内的 JPG/PNG，并在识别后尽力删除临时云文件。真实小票 OCR 会记录到当前用户的 `users` 文档里，默认每人每天最多识别 30 次，另有每家和全部用户的上限。调试解析规则时，可以在云函数测试里调用 `kitchen` 的 `scanReceipt`，直接传 `{ "action": "scanReceipt", "lines": ["生菜 400g", "鸡腿肉 260克", "2x 鸡蛋", "大米 1袋", "青椒 半斤"] }`，这种文本调试不会调用 OCR，也不会消耗每日额度。启用订单或管理后台时，再部署 `orders`、`admin`。
 
-建议在云数据库为以下查询创建复合索引：`household_members(householdId, status)`、`custom_recipes(householdId, updatedAt desc)`、`operation_logs(householdId, createdAt desc)`、`cooking_history(householdId, createdAt desc)`、`family_activities(householdId, createdAt desc)`、`meal_wishes(householdId, targetDate, recipeId)`、`dinner_tables(householdId, status, date)`、`dinner_tables(tokens)`、`dinner_votes(tableId)`。所有新增集合继续保持“仅管理端可读写”，小程序端不直接访问。
+小票和菜谱图片必须先调用 `kitchen/createUploadPath`，头像必须先调用 `auth/createUploadPath`，领取绑定当前用户的上传凭证；云函数会在保存前复核凭证、文件大小和图片格式。重新生成家庭邀请时，新的邀请会使该家庭此前的邀请链接失效。
+
+建议在云数据库为以下查询创建复合索引：`household_members(householdId, status)`、`custom_recipes(householdId, updatedAt desc)`、`operation_logs(householdId, createdAt desc)`、`cooking_history(householdId, createdAt desc)`、`family_activities(householdId, createdAt desc)`、`meal_wishes(householdId, targetDate, recipeId)`、`kitchen_expenses(householdId, _id, dateKey)`、`kitchen_expenses(householdId, type, dateKey desc, _id desc)`、`dinner_tables(householdId, status, date)`、`dinner_tables(tokens)`、`dinner_votes(tableId)`。所有新增集合继续保持“仅管理端可读写”，小程序端不直接访问。
 
 ## 菜单提醒
 
@@ -241,7 +251,7 @@ node --test tests/*.test.js
 
 需要 Node.js 22，不用安装依赖。测试会用内存数据库运行真实的云函数，并模拟多台手机走完配菜、分享、点菜、定菜和买菜流程；真机上的分享卡片和昵称填写仍需手动验收。
 
-“扫小票入库”入口统一放在“我的 → 食材库存”页面，复用同一套识别、确认和批量入库流程。确认入库后会按食材别名、分类和单位维度同步采购清单：数量足够时移除对应清单行，数量不足时只扣减已入库数量。
+“扫小票入库”入口统一放在“我的 → 食材库存”页面，复用同一套识别、确认和批量入库流程。调味品不会成为可入库候选；确认入库按当天批次跳过重复食材，不会与更早日期的同种食材合并，也不修改采购清单。
 
 小票图片仅作为 OCR 临时输入使用：客户端上传后由 `kitchen/scanReceipt` 下载识别，云函数会在 `finally` 中删除临时云文件，客户端也会在调用结束后兜底删除同一个文件；食材管理只保存用户确认后的轻量记录，不保存小票图片。
 

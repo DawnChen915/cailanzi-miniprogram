@@ -52,6 +52,8 @@
 
 .omitted-name { color: #8a938c; text-decoration: line-through; }
 .omitted-mark { color: #a8560c; font-weight: 700; }
+.ingredients-note { display: block; margin-top: 14rpx; color: #7b847d; font-size: 22rpx; line-height: 1.6; text-align: left; }
+
 .detail-notice { display: block; margin-bottom: 10rpx; padding: 16rpx 20rpx; border-radius: 14rpx; color: #8a4508; background: #fdf3e7; font-size: 24rpx; line-height: 1.5; text-align: left; }
 
 .step-row {

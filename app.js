@@ -1,5 +1,5 @@
 const { cloudEnvId: CLOUD_ENV_ID } = require('./utils/local-config')
-const APP_VERSION = '1.2.0'
+const APP_VERSION = '2.2.0'
 const ICP_RECORD_NO = '蜀ICP备2025156600号-2X'
 const { authStore } = require('./services/auth-store')
 const { householdStore } = require('./services/household-store')

@@ -1,16 +1,14 @@
 const cloud = require('wx-server-sdk')
+const { createSecurity, isMissingDocument } = require('./security')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 
 const db = cloud.database()
+const security = createSecurity(db)
 const command = db.command
 const orders = db.collection('orders')
 const recipes = db.collection('recipes')
 const users = db.collection('users')
-
-function isMissingDocument(error) {
-  return /does not exist|not exist|DATABASE_REQUEST_FAILED/i.test(error && (error.message || error.errMsg) || '')
-}
 
 async function requirePermission(openId, permission) {
   let user
@@ -105,6 +103,7 @@ exports.main = async (event = {}) => {
   if (!OPENID) return { success: false, message: '无法识别当前微信用户' }
 
   try {
+    await security.guard(OPENID, 'orders', event.action, event)
     const readActions = ['listMine', 'detail']
     const writeActions = ['create', 'cancel']
     if (readActions.includes(event.action)) await requirePermission(OPENID, 'orders:read')
@@ -136,6 +135,6 @@ exports.main = async (event = {}) => {
     throw new Error('不支持的订单操作')
   } catch (error) {
     console.error('orders function failed', error)
-    return { success: false, message: error.message || '订单云服务暂时不可用' }
+    return { success: false, message: error.message || '订单云服务暂时不可用', code: error.code, retryAfterSeconds: error.retryAfterSeconds }
   }
 }

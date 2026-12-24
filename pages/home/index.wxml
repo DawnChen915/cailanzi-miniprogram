@@ -33,7 +33,7 @@
       <view class="dish-main" data-id="{{item.id}}" bindtap="openDetail" hover-class="link-hover">
         <image class="dish-photo" src="{{item.imageSource || item.coverPath}}" mode="aspectFill" />
         <view class="dish-copy">
-          <view class="dish-tags"><text class="dish-slot">{{item.slotLabel}}</text><text class="dish-time">{{item.time}} 分钟</text></view>
+          <view class="dish-tags"><text class="dish-slot">{{item.slotLabel}}</text><text class="dish-time">{{item.time}} 分钟{{item.portionText ? ' · ' + item.portionText : ''}}</text></view>
           <text class="dish-name">{{item.name}}</text>
           <text class="dish-main-text">{{item.mainText}}</text>
           <text wx:if="{{item.avoidText}}" class="dish-avoid">{{item.avoidText}}</text>
@@ -72,7 +72,7 @@
     <scroll-view class="detail-scroll" scroll-y enhanced show-scrollbar="{{false}}">
       <image class="detail-photo" src="{{detail.imageSource || detail.coverPath}}" mode="aspectFill" />
       <view class="detail-meta"><text>{{detail.slotLabel}}</text><text>{{detail.time}} 分钟</text></view>
-      <recipe-content ingredients-title="今晚 {{detail.servings}} 人的用量" ingredients="{{detail.ingredientsView}}" steps="{{detail.steps}}" notice="{{detail.omitNotice}}" />
+      <recipe-content ingredients-title="{{detail.amountTitle}}" ingredients="{{detail.ingredientsView}}" ingredients-note="{{detail.portionNote}}" steps="{{detail.steps}}" notice="{{detail.omitNotice}}" />
     </scroll-view>
     <view class="detail-actions"><view class="danger-control" bindtap="removeDish">今晚不做</view><view class="primary-control" bindtap="closeDetail">知道了</view></view>
   </view>

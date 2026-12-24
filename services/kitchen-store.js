@@ -1,15 +1,26 @@
-const { callCloud, getErrorMessage } = require('../utils/cloud')
+const { callCloud, getErrorMessage, readableMessage } = require('../utils/cloud')
 const { authStore } = require('./auth-store')
 const { householdStore } = require('./household-store')
 const { preferenceStore } = require('./preference-store')
 const { ingredientIconPath } = require('../utils/ingredient-icons')
+const { chinaDateKey, parseAmountCents, purchaseFingerprint } = require('../utils/expense')
 const { SLOT_LABELS, classifyRecipe, isPantryBasic, mainIngredientIds } = require('../utils/dinner-planner')
+const {
+  buildStorageFields,
+  calculateShelfLifeExpiryDate,
+  effectiveUseByDate,
+  explicitExpiryDate,
+  storageAdviceFor,
+  storageAdviceView,
+  todayText,
+} = require('../utils/storage-advice')
 
 const CLOUD_REFRESH_INTERVAL_MS = 60 * 1000
 
 const STORE_KEY = 'cailanzi-mini-kitchen-v3'
 const DIRTY_KEY = 'cailanzi-mini-kitchen-dirty-v2'
 const PATCH_KEY = 'cailanzi-mini-kitchen-patch-v1'
+const PURCHASE_KEY = 'cailanzi-mini-kitchen-purchase-v1'
 const RECIPES_KEY = 'cailanzi-mini-recipes-v1'
 const MANUAL_SHOPPING_PREFIX = 'manual-shopping-'
 
@@ -324,40 +335,13 @@ function dimension(unit) {
   return `count:${unit}`
 }
 
-function ingredientUnitProfile(ingredientId) {
-  return ingredientUnitProfiles[ingredientId] || null
-}
-
 function canonicalIngredientIdForItem(item) {
   const profileId = ingredientIdByName[ingredientNameKey(item && item.name)]
   return profileId || safeText(item && item.ingredientId, '', 120)
 }
 
-function ingredientUnitsCompatible(ingredientId, leftUnit, rightUnit) {
-  if (dimension(leftUnit) === dimension(rightUnit)) return true
-  const profile = ingredientUnitProfile(ingredientId)
-  if (!profile) return false
-  return (leftUnit === profile.countUnit && dimension(rightUnit) === 'mass')
-    || (rightUnit === profile.countUnit && dimension(leftUnit) === 'mass')
-}
-
-function effectiveUnitWeight(ingredientId, unit, override = 0) {
-  const profile = ingredientUnitProfile(ingredientId)
-  if (!profile || profile.countUnit !== unit) return 0
-  const customWeight = Number(override)
-  return Number.isFinite(customWeight) && customWeight > 0 ? Math.min(10000, customWeight) : profile.gramsPerUnit
-}
-
-function pantryEstimateText(item) {
-  const ingredientId = canonicalIngredientIdForItem(item)
-  const gramsPerUnit = effectiveUnitWeight(ingredientId, item && item.unit, item && item.unitWeight)
-  return gramsPerUnit ? `1${item.unit}≈${Math.round(gramsPerUnit)}克` : ''
-}
-
-function fromBase(quantity, unit) {
-  if (unit === '千克' || unit === '升') return quantity / 1000
-  if (unit === '斤') return quantity / 500
-  return quantity
+function pantryIngredientMatches(item, ingredientId) {
+  return item && (item.ingredientId === ingredientId || canonicalIngredientIdForItem(item) === ingredientId)
 }
 
 function quantityText(quantity, unit) {
@@ -380,71 +364,20 @@ function ingredientNamesMatch(inputName, recipeName) {
   return inputKey === recipeKey || (recipeKey.length >= 2 && inputKey.includes(recipeKey))
 }
 
-function defaultThreshold(unit) {
-  if (unit === '克' || unit === '毫升') return 100
-  if (unit === '千克' || unit === '斤' || unit === '升') return 0.2
-  return 1
-}
-
-function adjustmentStep(unit) {
-  if (unit === '克' || unit === '毫升') return 50
-  if (unit === '千克' || unit === '斤' || unit === '升') return 0.1
-  return 1
-}
-
-function receiptIngredientId(item) {
-  return canonicalIngredientIdForItem(item) || `name:${ingredientNameKey(item && item.name)}`
-}
-
-// Builds a canonical key so count and weight forms of supported ingredients share one shopping row.
-function receiptShoppingKey(item) {
-  const ingredientId = receiptIngredientId(item)
-  if (!ingredientId || ingredientId === 'name:') return ''
-  const category = categoryOrder.includes(item && item.category) ? item.category : 'other'
-  const unit = units.includes(item && item.unit) ? item.unit : '个'
-  const profile = ingredientUnitProfile(ingredientId)
-  const normalizedDimension = profile && (dimension(unit) === 'mass' || unit === profile.countUnit) ? 'mass' : dimension(unit)
-  return `${ingredientId}:${category}:${normalizedDimension}`
-}
-
-function receiptShoppingBaseAmount(item) {
-  const quantity = Number(item && (item.quantity !== undefined ? item.quantity : item.purchaseQuantity))
-  const unit = units.includes(item && item.unit) ? item.unit : '个'
-  const ingredientId = receiptIngredientId(item)
-  if (!Number.isFinite(quantity) || quantity <= 0) return 0
-  const profile = ingredientUnitProfile(ingredientId)
-  if (profile && unit === profile.countUnit) return quantity * effectiveUnitWeight(ingredientId, unit, item && item.unitWeight)
-  return base(quantity, unit)
-}
-
-function receiptShoppingFromBase(amount, item) {
-  const unit = units.includes(item && item.unit) ? item.unit : '个'
-  const ingredientId = receiptIngredientId(item)
-  const profile = ingredientUnitProfile(ingredientId)
-  if (profile && unit === profile.countUnit) return amount / effectiveUnitWeight(ingredientId, unit, item && item.unitWeight)
-  return fromBase(amount, unit)
-}
-
-// Totals receipt quantities in base units so equivalent units can deduct the same shopping row.
-function receiptShoppingAmounts(items = []) {
-  return items.reduce((amounts, item) => {
-    const key = receiptShoppingKey(item)
-    if (!key) return amounts
-    const quantity = receiptShoppingBaseAmount(item)
-    if (!quantity) return amounts
-    amounts[key] = (amounts[key] || 0) + quantity
-    return amounts
-  }, {})
+function dateStatus(dateText) {
+  if (!dateText) return 'enough'
+  const expireAt = new Date(`${dateText}T23:59:59`).getTime()
+  if (expireAt < Date.now()) return 'expired'
+  return Math.ceil((expireAt - Date.now()) / 86400000) <= 2 ? 'expiring' : 'enough'
 }
 
 function itemStatus(item) {
-  if (item.expireDate) {
-    const expireAt = new Date(`${item.expireDate}T23:59:59`).getTime()
-    if (expireAt < Date.now()) return 'expired'
-    const diff = Math.ceil((expireAt - Date.now()) / 86400000)
-    if (diff <= 2) return 'expiring'
+  const expiryDate = explicitExpiryDate(item)
+  if (expiryDate) {
+    if (item && item.expiryReminderIgnored) return 'retained'
+    return dateStatus(expiryDate)
   }
-  return item.quantity <= item.threshold ? 'low' : 'enough'
+  return dateStatus(safeDate(item && item.recommendedUseBy)) === 'enough' ? 'enough' : 'advisory'
 }
 
 function statusText(item) {
@@ -465,6 +398,33 @@ function statusText(item) {
   }
   if (explicitExpiryDate(item)) return '保质期内'
   return effectiveUseByDate(item) ? '建议期内' : ''
+}
+
+const pantryStatusOrder = { expired: 0, expiring: 1, advisory: 2, enough: 3, retained: 4 }
+
+// Keeps every pantry sorting mode deterministic while retaining earlier batches as tie-breakers.
+function comparePantryItems(a, b, sortBy) {
+  const aDate = safeDate(a.stockedAt) || effectiveUseByDate(a) || ''
+  const bDate = safeDate(b.stockedAt) || effectiveUseByDate(b) || ''
+  const nameDifference = ingredientNameKey(a.name).localeCompare(ingredientNameKey(b.name))
+  if (sortBy === 'newest') return (bDate || '0000-00-00').localeCompare(aDate || '0000-00-00') || nameDifference
+  if (sortBy === 'oldest') return (aDate || '9999-12-31').localeCompare(bDate || '9999-12-31') || nameDifference
+  if (sortBy === 'name') return nameDifference || (aDate || '9999-12-31').localeCompare(bDate || '9999-12-31')
+  const statusDifference = pantryStatusOrder[itemStatus(a)] - pantryStatusOrder[itemStatus(b)]
+  return statusDifference || (aDate || '9999-12-31').localeCompare(bDate || '9999-12-31') || nameDifference
+}
+
+function isManagedPantryItem(item) {
+  return item && item.category !== 'seasoning'
+}
+
+// Treats the same ingredient bought on different dates as separate pantry batches.
+function pantryHasBatch(pantry, ingredientId, name, stockedAt, ignoredId = '') {
+  const nameKey = ingredientNameKey(name)
+  const date = safeDate(stockedAt)
+  return pantry.some((item) => item.id !== ignoredId && isManagedPantryItem(item)
+    && (pantryIngredientMatches(item, ingredientId) || ingredientNameKey(item.name) === nameKey)
+    && safeDate(item.stockedAt) === date)
 }
 
 function isManualShopping(item) {
@@ -501,6 +461,8 @@ class KitchenStore {
     this.pendingPatch = null
     this.loadingCloud = false
     this.lastCloudLoadAt = 0
+    // Counts the states the cloud returned after saving something, so a slower refresh can tell that it is outdated.
+    this.cloudWrites = 0
   }
 
   init() {
@@ -550,8 +512,13 @@ class KitchenStore {
     this.emit()
   }
 
-  async loadCloudData() {
-    if (this.loadingCloud) return
+  // Returns the running load, so callers can wait for it instead of starting another.
+  loadCloudData() {
+    if (!this.loadingCloud) this.cloudLoad = this.readCloudData()
+    return this.cloudLoad
+  }
+
+  async readCloudData() {
     this.loadingCloud = true
     this.setSync('connecting', '正在连接云端', '本地数据可继续使用')
     try {
@@ -572,6 +539,7 @@ class KitchenStore {
       if (authStore.user && !authStore.hasPermission('kitchen:read')) throw new Error('当前账号没有厨房数据权限')
       const localState = clone(this.state)
       let shouldUploadLocal = this.localDirty
+      let writes = this.cloudWrites
       const data = await callCloud('kitchen', 'bootstrap', { initialState: this.state })
       if (Array.isArray(data.recipes) && data.recipes.length) {
         this.recipes = data.recipes
@@ -584,6 +552,7 @@ class KitchenStore {
         this.pendingPatch = null
         this.localDirty = false
         shouldUploadLocal = false
+        writes = this.cloudWrites
         wx.showToast({ title: '家庭已切换，已刷新数据', icon: 'none' })
       } else if (data.householdId) {
         this.householdId = data.householdId
@@ -591,6 +560,15 @@ class KitchenStore {
       this.cloudReady = true
       this.lastCloudLoadAt = Date.now()
       const remoteState = normalizeState(data.state || defaultState())
+      if (writes !== this.cloudWrites) {
+        // Something was saved while this answer was on its way, so only edits made after that still have to go up.
+        shouldUploadLocal = Boolean(this.pendingPatch)
+        if (remoteState.version < this.state.version) {
+          this.setSync('synced', '云端已同步', '换手机也能继续使用当前厨房数据')
+          if (this.localDirty) this.queueCloudSave()
+          return
+        }
+      }
       if (shouldUploadLocal) {
         if (!this.pendingPatch) this.pendingPatch = buildStatePatch(remoteState, localState)
         this.state = applyStatePatch(remoteState, this.pendingPatch)
@@ -649,15 +627,18 @@ class KitchenStore {
     if (this.cloudReady && this.localDirty) this.saveCloudState()
   }
 
+  // A save that is already running picks up newer edits too, so callers get its promise.
   async saveCloudState(showToast = false) {
     if (!this.cloudReady) {
       if (showToast) this.loadCloudData()
       return
     }
-    if (this.savingCloud) {
-      this.saveAgain = true
-      return
-    }
+    if (this.savingCloud) this.saveAgain = true
+    else this.cloudSave = this.sendCloudState(showToast)
+    await this.cloudSave
+  }
+
+  async sendCloudState(showToast) {
     this.savingCloud = true
     let outgoingPatch = null
     let householdChanged = false
@@ -676,6 +657,7 @@ class KitchenStore {
         wx.removeStorageSync(this.patchKey())
         const saved = await callCloud('kitchen', 'applyPatch', { patch: outgoingPatch, householdId: this.householdId, operationId: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}` })
         const remoteState = normalizeState(saved && saved.state ? saved.state : saved)
+        this.cloudWrites += 1
         if (revision === this.localRevision) {
           this.state = remoteState
           this.localBaseline = clone(this.state)
@@ -718,6 +700,7 @@ class KitchenStore {
   storeKey() { return this.householdId ? `${STORE_KEY}:${this.householdId}` : STORE_KEY }
   dirtyKey() { return this.householdId ? `${DIRTY_KEY}:${this.householdId}` : DIRTY_KEY }
   patchKey() { return this.householdId ? `${PATCH_KEY}:${this.householdId}` : PATCH_KEY }
+  purchaseKey() { return this.householdId ? `${PURCHASE_KEY}:${this.householdId}` : PURCHASE_KEY }
 
   // Switches local caches after accepting or leaving a household.
   switchHousehold() {
@@ -739,16 +722,39 @@ class KitchenStore {
   metrics() {
     const toBuy = this.state.shopping.filter((item) => !isFoldedBasic(item))
     return {
-      total: new Set(this.state.pantry.map((item) => item.ingredientId)).size,
+      total: this.state.pantry.filter(isManagedPantryItem).length,
       shopping: toBuy.filter((item) => !item.checked).length,
       purchased: this.state.shopping.filter((item) => item.checked).length,
     }
   }
 
-  pantryView(filter = 'all') {
-    const pantry = this.state.pantry.filter((item) => filter === 'all' || item.category === filter)
-      .sort((a, b) => ({ expired: 0, expiring: 1, low: 2, enough: 3 }[itemStatus(a)] - ({ expired: 0, expiring: 1, low: 2, enough: 3 }[itemStatus(b)])))
-      .map((item) => ({ ...item, iconPath: ingredientIconPath(item.name), categoryEmoji: categoryEmoji(item.category), status: statusText(item), statusClass: itemStatus(item), quantityText: quantityText(item.quantity, item.unit), unitWeightText: pantryEstimateText(item), locationText: (locationOptions.find((option) => option.id === item.location) || locationOptions[0]).label }))
+  pantryView(filter = 'all', sortBy = 'status') {
+    const managedPantry = this.state.pantry.filter(isManagedPantryItem)
+    const pantry = managedPantry.filter((item) => filter === 'all' || item.category === filter)
+      .sort((a, b) => comparePantryItems(a, b, sortBy))
+      .map((item) => {
+        const advice = storageAdviceView(item)
+        const useByDate = effectiveUseByDate(item)
+        const stockedAt = safeDate(item.stockedAt)
+        const hasQuantity = Object.prototype.hasOwnProperty.call(item, 'quantity') && Number.isFinite(Number(item.quantity)) && units.includes(item.unit)
+        return {
+          ...item,
+          iconPath: ingredientIconPath(item.name),
+          categoryEmoji: categoryEmoji(item.category),
+          status: statusText(item),
+          statusClass: itemStatus(item),
+          storageText: `${advice.methodLabel}${advice.temperature ? ` ${advice.temperature}` : ''}`,
+          amountText: hasQuantity ? quantityText(item.quantity, item.unit) : '数量未记录',
+          amountMissing: !hasQuantity,
+          adviceText: advice.range ? `建议 ${advice.range}` : '暂无具体时长建议',
+          useByText: useByDate ? `${explicitExpiryDate(item) ? '保质期至' : '建议日期'} ${useByDate}` : '',
+          stockedAtText: stockedAt ? `入库 ${stockedAt.slice(5)}` : '入库日期未记录',
+          listMetaText: `${stockedAt ? `入库 ${stockedAt.slice(5)}` : '入库日期未记录'} · ${advice.methodLabel}`,
+          canKeepExpired: itemStatus(item) === 'expired',
+          adviceTip: advice.tip,
+          sourceText: advice.sourceText,
+        }
+      })
     return {
       pantry,
       categoryFilters: [{ id: 'all', label: `全部 ${managedPantry.length}` }].concat(managedCategoryOrder.map((id) => ({ id, label: categories[id].label }))),
@@ -769,6 +775,7 @@ class KitchenStore {
         ...meta,
         ...householdStore.wishMeta(recipe.id),
         slot: classifyRecipe(recipe),
+        light: (recipe.dietaryTags || []).includes('light'),
         slotLabel: SLOT_LABELS[classifyRecipe(recipe)],
         mainText: (recipe.ingredients || []).filter((item) => mainIds.has(item[0]) && !meta.omittedIds.includes(item[0])).map((item) => item[1]).slice(0, 4).join('、'),
         selected: selected.has(recipe.id),
@@ -779,12 +786,18 @@ class KitchenStore {
     const recipes = visibleRecipes.filter((recipe) => {
       if (!recipeMatchesQuery(recipe, normalizedQuery)) return false
       if (filter === 'favorite') return recipe.favorite
+      if (filter === 'light') return recipe.light
       return filter === 'all' || recipe.slot === filter
     }).sort((a, b) => Number(b.selected) - Number(a.selected) || score(b) - score(a))
     return {
       recipes,
       recipeFilters: [{ id: 'all', label: '全部' }]
-        .concat(Object.keys(SLOT_LABELS).map((id) => ({ id, label: SLOT_LABELS[id] })), { id: 'favorite', label: '收藏' }),
+        .concat(
+          // Every complete meal is a light recipe, so it needs no filter of its own.
+          Object.keys(SLOT_LABELS).filter((id) => id !== 'meal').map((id) => ({ id, label: SLOT_LABELS[id] })),
+          allRecipes.some((recipe) => recipe.light) ? { id: 'light', label: '轻食' } : [],
+          { id: 'favorite', label: '收藏' },
+        ),
       hiddenPreferenceCount: allRecipes.length - visibleRecipes.length,
       metrics: this.metrics(),
     }
@@ -1001,6 +1014,22 @@ class KitchenStore {
     this.persist()
   }
 
+  retainExpiredPantry(id) {
+    const item = this.findPantry(id)
+    if (!item || itemStatus(item) !== 'expired') return false
+    this.state.pantry = this.state.pantry.map((row) => row.id === id ? { ...row, expiryReminderIgnored: true } : row)
+    this.persist()
+    return true
+  }
+
+  clearExpiredPantry() {
+    const expiredIds = new Set(this.state.pantry.filter((item) => isManagedPantryItem(item) && itemStatus(item) === 'expired').map((item) => item.id))
+    if (!expiredIds.size) return 0
+    this.state.pantry = this.state.pantry.filter((item) => !expiredIds.has(item.id))
+    this.persist()
+    return expiredIds.size
+  }
+
   // Remembers how many people usually eat; the dinner store uses it as each day's starting point.
   setServings(servings) {
     this.state.servings = servings
@@ -1166,6 +1195,96 @@ class KitchenStore {
     return { completed: purchased.length, added }
   }
 
+  // Waits until every local edit is in the cloud; false means the phone could not get it there.
+  async uploadPending() {
+    if (this.syncTimer) {
+      clearTimeout(this.syncTimer)
+      this.syncTimer = null
+    }
+    if (this.loadingCloud || !this.cloudReady) await this.loadCloudData()
+    if (this.cloudReady && (this.localDirty || this.savingCloud)) await this.saveCloudState()
+    return this.cloudReady && !this.localDirty
+  }
+
+  // The last purchase sent to the cloud whose answer never arrived. Kept on the phone, so closing the sheet or the app
+  // does not turn it into a second purchase.
+  unsettledPurchase() {
+    const purchase = wx.getStorageSync(this.purchaseKey())
+    return purchase && Array.isArray(purchase.ids) ? purchase : null
+  }
+
+  // Names the rows of that purchase that have left the list since, which means they were bought after all.
+  settlePurchase() {
+    const purchase = this.unsettledPurchase()
+    if (!purchase) return []
+    const settled = purchase.ids.filter((id) => !this.findShopping(id))
+    if (settled.length === purchase.ids.length) wx.removeStorageSync(this.purchaseKey())
+    // The same row on another day is a new need, not something already bought.
+    return purchase.dateKey === chinaDateKey() ? settled : []
+  }
+
+  // Finishes a purchase in the cloud so its cost is stored together with the list and pantry. The local list only
+  // changes once the cloud confirms. An `offline` error means nothing was sent, so finishing locally is still safe;
+  // `unconfirmed` means the answer got lost and the cloud may already have done it. `attempt` counts the tries of one
+  // purchase, so the cloud keeps the amount typed last.
+  async submitPurchase({ operationId, householdId, fingerprint, ids, attempt = 1, amount = '', addToPantry = false }) {
+    parseAmountCents(amount)
+    if (!await this.uploadPending()) throw Object.assign(new Error('没连上云端，请稍后再试'), { offline: true })
+    if (householdId && householdId !== this.householdId) throw new Error('家庭厨房已切换，请重新核对清单')
+    const sentHouseholdId = this.householdId
+    const revision = this.localRevision
+    const send = () => callCloud('kitchen', 'completePurchase', {
+      householdId: sentHouseholdId,
+      options: { operationId, fingerprint, attempt, amount, addToPantry, kitchenVersion: this.state.version },
+    })
+    const purchaseKey = this.purchaseKey()
+    const earlier = this.unsettledPurchase()
+    wx.setStorageSync(purchaseKey, { operationId, householdId: sentHouseholdId, fingerprint, ids, attempt, amount, addToPantry, dateKey: chinaDateKey() })
+    // Holds back other saves: one finishing out of order would bring the bought rows back.
+    this.savingCloud = true
+    try {
+      const result = await send().catch(async (error) => {
+        if (!/已变化/.test(getErrorMessage(error))) throw error
+        await this.loadCloudData()
+        // Someone at home edited something else; the purchase still stands while the ticked rows are the same.
+        if (purchaseFingerprint(this.state.shopping) !== fingerprint) throw error
+        return send()
+      })
+      if (sentHouseholdId !== this.householdId) throw new Error('家庭厨房已切换，请重新核对清单')
+      // Kitchen functions deployed before expense records return the bare state: the list is done, the cost is not saved.
+      const recorded = Boolean(result && result.state)
+      const state = recorded ? result.state : result
+      if (!state || !Array.isArray(state.shopping)) throw new Error('云端没有返回有效结果')
+      this.acceptCloudState(state, revision)
+      wx.removeStorageSync(purchaseKey)
+      return { recorded, completed: result.completed, added: result.added }
+    } catch (error) {
+      if (readableMessage(error, '')) {
+        // The cloud refused this try. Whether an earlier one went through is still open, unless the rows were compared.
+        if (earlier && !/已变化/.test(getErrorMessage(error))) wx.setStorageSync(purchaseKey, earlier)
+        else wx.removeStorageSync(purchaseKey)
+        throw error
+      }
+      // The next try starts with a fresh load, which tells a dead connection from a single lost answer.
+      this.cloudReady = false
+      this.setSync('offline', '当前使用本地数据', '刚才没有收到云端回复')
+      throw Object.assign(new Error('没收到云端回复，请再点一次'), { unconfirmed: true })
+    } finally {
+      this.savingCloud = false
+      if (this.localDirty) this.queueCloudSave()
+    }
+  }
+
+  // Takes over a state the cloud just produced, keeping edits made while the request was on its way.
+  acceptCloudState(state, revision) {
+    const remoteState = normalizeState(state)
+    this.cloudWrites += 1
+    this.state = revision === this.localRevision ? remoteState : applyStatePatch(remoteState, this.pendingPatch)
+    this.localBaseline = clone(this.state)
+    wx.setStorageSync(this.storeKey(), this.state)
+    this.emit()
+  }
+
   // Shows a recipe exactly as written, for its own number of servings.
   recipeDetail(id, selected = false) {
     const recipe = this.findRecipe(id)
@@ -1175,6 +1294,7 @@ class KitchenStore {
       ...preferenceStore.recipeMeta(recipe),
       ...householdStore.wishMeta(recipe.id),
       selected,
+      slotLabel: SLOT_LABELS[classifyRecipe(recipe)],
       servings: recipe.base,
       ingredientsView: this.ingredientsView((recipe.ingredients || []).map((item) => ({ ingredientId: item[0], name: item[1], category: item[2], quantity: item[3], unit: item[4] })), preferenceStore.recipeMeta(recipe).omittedIds),
       steps: this.recipeSteps(recipe),
