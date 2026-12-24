@@ -15,7 +15,7 @@
     "navigationStyle": "custom",
     "backgroundTextStyle": "light",
     "backgroundColor": "#f8faf7",
-    "navigationBarTitleText": "菜篮子"
+    "navigationBarTitleText": "买菜好难"
   },
   "tabBar": {
     "custom": true,

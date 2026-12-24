@@ -157,11 +157,11 @@ Page({
   onShareAppMessage() {
     return createShareAppMessage({
 
-      title: '菜篮子：打开就有今晚的一桌菜',
+      title: '买菜好难：打开就有今晚的一桌菜',
     })
   },
   // Enables sharing the app entry to Moments.
   onShareTimeline() {
-    return createShareTimeline({ title: '菜篮子：打开就有今晚的一桌菜' })
+    return createShareTimeline({ title: '买菜好难：打开就有今晚的一桌菜' })
   },
 })

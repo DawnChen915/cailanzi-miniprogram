@@ -233,6 +233,37 @@ test('手动加的东西和已勾选状态在菜单变化后保留', async () =>
   assert.ok(kitchen.state.shopping.some((item) => item.name === '牙膏'))
 })
 
+test('保存清单图片：底部的字不压住最后一样菜，满页和不满页都一样', async () => {
+  const drawn = []
+  const wx = {
+    createCanvasContext: () => {
+      const page = { rects: [], texts: [] }
+      drawn.push(page)
+      return new Proxy({}, { get: (_, name) => (...args) => {
+        if (name === 'fillRect') page.rects.push({ top: args[1], bottom: args[1] + args[3] })
+        if (name === 'fillText') page.texts.push({ text: args[0], y: args[2] })
+        if (name === 'draw') args[1]()
+      } })
+    },
+    canvasToTempFilePath: ({ height, success }) => { drawn[drawn.length - 1].height = height; success({ tempFilePath: 'wxfile://poster.jpg' }) },
+    saveImageToPhotosAlbum: ({ success }) => success({}),
+  }
+  const { phone } = await openHome(createProductionCloud(), 'host', { wx })
+  const shopping = phone.open('shopping')
+  await phone.settle()
+  shopping.setData({ groups: [{ label: '蔬菜', items: Array.from({ length: 27 }, (_, index) => ({ id: `i${index}`, name: `菜${index}`, amountText: '1个', checked: false })) }] })
+  await shopping.saveShoppingToLocal()
+
+  assert.equal(drawn.length, 2, '27 样分成两张：24 + 3')
+  drawn.forEach((page) => {
+    const rows = page.rects.filter((rect) => rect.top >= 250)
+    const lastRowBottom = Math.max(...rows.map((rect) => rect.bottom))
+    const footer = page.texts.find((item) => item.text.endsWith('小程序生成'))
+    assert.ok(footer.y - 19 >= lastRowBottom, `底部的字从 ${footer.y - 19} 开始，最后一行到 ${lastRowBottom}`)
+    assert.ok(footer.y < page.height, '底部的字在图片里面')
+  })
+})
+
 test('老用户升级：库存原样保留，从“我的”能进，配菜不受影响', async () => {
   const pantry = [{ id: 'p1', ingredientId: 'egg', name: '鸡蛋', category: 'dairy', quantity: 6, unit: '个', unitWeight: 0, location: 'fridge', expireDate: '2027-01-01', threshold: 2 }]
   const cloud = createProductionCloud({

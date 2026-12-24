@@ -603,13 +603,13 @@ Page({
   // Enables WeChat forwarding from the pantry page.
   onShareAppMessage() {
     return createShareAppMessage({
-      title: '菜篮子：家里有什么一眼看清',
+      title: '买菜好难：家里有什么一眼看清',
       path: '/pages/pantry/index',
     })
   },
 
   // Enables sharing the pantry page to Moments.
   onShareTimeline() {
-    return createShareTimeline({ title: '菜篮子：家里有什么一眼看清' })
+    return createShareTimeline({ title: '买菜好难：家里有什么一眼看清' })
   },
 })

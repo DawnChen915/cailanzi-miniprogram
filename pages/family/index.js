@@ -178,7 +178,7 @@ Page({
   },
 
   onShareAppMessage() {
-    if (!this.data.inviteToken) return createShareAppMessage({ title: '菜篮子：一起管理家庭厨房', path: '/pages/home/index' })
+    if (!this.data.inviteToken) return createShareAppMessage({ title: '买菜好难：一起管理家庭厨房', path: '/pages/home/index' })
     return createShareAppMessage({
       title: `${this.data.household.name || '我的家庭'}邀请你一起管理厨房`,
       path: `/pages/family/index?invite=${this.data.inviteToken}`,

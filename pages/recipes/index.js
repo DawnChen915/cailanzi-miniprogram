@@ -316,13 +316,13 @@ Page({
   // Enables WeChat forwarding from the recipes page.
   onShareAppMessage() {
     return createShareAppMessage({
-      title: '菜篮子：家常菜谱，挑几道今晚吃',
+      title: '买菜好难：家常菜谱，挑几道今晚吃',
       path: '/pages/recipes/index',
     })
   },
 
   // Enables sharing the recipes page to Moments.
   onShareTimeline() {
-    return createShareTimeline({ title: '菜篮子：家常菜谱，挑几道今晚吃' })
+    return createShareTimeline({ title: '买菜好难：家常菜谱，挑几道今晚吃' })
   },
 })

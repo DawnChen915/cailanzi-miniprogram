@@ -262,7 +262,7 @@ Page({
   renderShoppingPoster(items, pageIndex, pageCount, totalCount, purchasedCount) {
     const width = 750
     const rowHeight = 68
-    const height = 270 + items.length * rowHeight
+    const height = 310 + items.length * rowHeight
     return new Promise((resolve, reject) => {
       this.setData({ shoppingPosterHeight: height }, () => {
         const context = wx.createCanvasContext('shoppingPosterCanvas', this)
@@ -273,7 +273,7 @@ Page({
         context.setFillStyle('#ffffff')
         context.setFontSize(40)
         context.setTextAlign('left')
-        context.fillText('菜篮子 · 采购清单', 48, 68)
+        context.fillText('买菜好难 · 采购清单', 48, 68)
         context.setFontSize(22)
         context.fillText(`${localDateText()}${pageCount > 1 ? `  第 ${pageIndex + 1}/${pageCount} 页` : ''}`, 48, 112)
 
@@ -314,7 +314,7 @@ Page({
         context.setFillStyle('#7c8980')
         context.setFontSize(19)
         context.setTextAlign('center')
-        context.fillText('由菜篮子小程序生成', width / 2, height - 30)
+        context.fillText('由「买菜好难」小程序生成', width / 2, height - 30)
         context.draw(false, () => {
           wx.canvasToTempFilePath({
             canvasId: 'shoppingPosterCanvas',
@@ -381,13 +381,13 @@ Page({
   // Enables WeChat forwarding from the shopping page.
   onShareAppMessage() {
     return createShareAppMessage({
-      title: '菜篮子：定好今晚的菜，清单自动列好',
+      title: '买菜好难：定好今晚的菜，清单自动列好',
       path: '/pages/shopping/index',
     })
   },
 
   // Enables sharing the shopping page to Moments.
   onShareTimeline() {
-    return createShareTimeline({ title: '菜篮子：定好今晚的菜，清单自动列好' })
+    return createShareTimeline({ title: '买菜好难：定好今晚的菜，清单自动列好' })
   },
 })

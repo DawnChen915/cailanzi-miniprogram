@@ -6,3 +6,5 @@ output/imagegen/
 .env.*
 !.env.example
 utils/local-config.js
+output/promo-2.2.0/买菜好难-今晚吃什么.mp4
+output/promo-2.2.0/封面.jpg
