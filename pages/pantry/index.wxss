@@ -27,32 +27,22 @@
   z-index: 1;
 }
 
-.pantry-top-actions {
-  min-height: 74rpx;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-}
-
-.pantry-add-control {
+.back-control {
   width: 72rpx;
   height: 72rpx;
   display: flex;
   align-items: center;
   justify-content: center;
+  margin-bottom: 18rpx;
   border-radius: 50%;
-  background: #176b35;
-  box-shadow: 0 10rpx 24rpx rgba(23, 107, 53, 0.2);
+  background: rgba(255, 255, 255, 0.78);
 }
 
-.pantry-add-control image {
-  width: 32rpx;
-  height: 32rpx;
-  display: block;
-  filter: brightness(0) invert(1);
+.back-control image {
+  width: 28rpx;
+  height: 28rpx;
+  filter: brightness(0) saturate(100%) invert(29%) sepia(57%) saturate(814%) hue-rotate(91deg) brightness(83%);
 }
-
-.action-hover { opacity: 0.72; }
 
 .receipt-scan-entry {
   width: 100%;

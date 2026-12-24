@@ -1,5 +1,6 @@
 const { callCloud, getErrorMessage } = require('../utils/cloud')
 const { authStore } = require('./auth-store')
+const { chinaDateKey } = require('../utils/family-activity')
 
 const STORAGE_KEY = 'cailanzi_household_v1'
 const CLOUD_CACHE_TTL_MS = 60 * 1000
@@ -30,11 +31,12 @@ class HouseholdStore {
   }
 
   save(household) {
-    this.household = household
+    // Wishes only count for the day they were loaded, so a cached snapshot must carry its own date.
+    this.household = { ...household, syncedDate: chinaDateKey() }
     this.lastCloudSyncAt = Date.now()
-    wx.setStorageSync(STORAGE_KEY, household)
+    wx.setStorageSync(STORAGE_KEY, this.household)
     this.setState('ready')
-    return household
+    return this.household
   }
 
   // Loads the household once, reuses concurrent requests, and honors a short cache unless force is requested.
@@ -96,6 +98,17 @@ class HouseholdStore {
 
   async toggleWish(recipeId, enabled) {
     return this.save(await callCloud('household', 'toggleWish', { recipeId, enabled }))
+  }
+
+  // Dishes that household members marked "想吃" today, newest snapshot only.
+  todayWishes() {
+    const household = this.household
+    return household && household.syncedDate === chinaDateKey() && household.mealWishes || []
+  }
+
+  wishMeta(recipeId) {
+    const wish = this.todayWishes().find((item) => item.recipeId === recipeId)
+    return { wantedByMe: Boolean(wish && wish.wantedByMe), wishCount: Number(wish && wish.count || 0) }
   }
 
   view() {

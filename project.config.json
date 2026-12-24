@@ -41,6 +41,7 @@
       { "type": "folder", "value": "cloudfunctions" },
       { "type": "folder", "value": "scripts" },
       { "type": "folder", "value": "database" },
+      { "type": "folder", "value": "tests" },
       { "type": "folder", "value": "assets/branding" },
       { "type": "folder", "value": "assets/recipe-covers" },
       { "type": "file", "value": "assets/recipes/recipe-cover-sprite-v1.jpg" },

@@ -61,9 +61,9 @@ function loadRecipes() {
   const duplicateIds = ids.filter((id, index) => ids.indexOf(id) !== index)
   const missingVisuals = ids.filter((id) => !RECIPE_VISUALS[id])
   const staleVisuals = configuredIds.filter((id) => !ids.includes(id))
-  if (recipes.length !== 50 || duplicateIds.length || missingVisuals.length || staleVisuals.length) {
+  if (duplicateIds.length || missingVisuals.length || staleVisuals.length) {
     throw new Error([
-      `菜谱封面目录必须精确覆盖当前 50 道公开菜谱，实际 ${recipes.length} 道。`,
+      `封面视觉配置必须和 ${recipes.length} 道公开菜谱一一对应。`,
       duplicateIds.length ? `重复 ID：${duplicateIds.join(', ')}` : '',
       missingVisuals.length ? `缺少视觉配置：${missingVisuals.join(', ')}` : '',
       staleVisuals.length ? `多余视觉配置：${staleVisuals.join(', ')}` : '',

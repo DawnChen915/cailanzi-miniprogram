@@ -1,0 +1,82 @@
+:host {
+  width: 100%;
+  display: block;
+}
+
+.detail-section { margin-bottom: 28rpx; }
+
+.detail-title {
+  display: block;
+  margin-bottom: 12rpx;
+  color: #253029;
+  font-size: 28rpx;
+  font-weight: 800;
+  text-align: left;
+}
+
+.ingredient-row {
+  min-height: 64rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1rpx solid #e8ece8;
+  color: #3d4840;
+  font-size: 25rpx;
+}
+
+.ingredient-name {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.ingredient-marker {
+  width: 46rpx;
+  height: 46rpx;
+  display: flex;
+  flex: 0 0 46rpx;
+  align-items: center;
+  justify-content: center;
+  border-radius: 13rpx;
+  background: #edf4ed;
+  font-size: 25rpx;
+  line-height: 1;
+}
+
+.ingredient-marker image {
+  width: 38rpx;
+  height: 38rpx;
+  display: block;
+}
+
+.omitted-name { color: #8a938c; text-decoration: line-through; }
+.omitted-mark { color: #a8560c; font-weight: 700; }
+.detail-notice { display: block; margin-bottom: 10rpx; padding: 16rpx 20rpx; border-radius: 14rpx; color: #8a4508; background: #fdf3e7; font-size: 24rpx; line-height: 1.5; text-align: left; }
+
+.step-row {
+  display: grid;
+  grid-template-columns: 42rpx minmax(0, 1fr);
+  align-items: start;
+  gap: 16rpx;
+  padding: 13rpx 0;
+}
+
+.step-index {
+  width: 42rpx;
+  height: 42rpx;
+  border-radius: 50%;
+  color: #fff;
+  background: #176b35;
+  font-size: 22rpx;
+  line-height: 42rpx;
+  text-align: center;
+}
+
+.step-copy {
+  padding-top: 4rpx;
+  color: #465149;
+  font-size: 25rpx;
+  line-height: 1.65;
+  text-align: left;
+}

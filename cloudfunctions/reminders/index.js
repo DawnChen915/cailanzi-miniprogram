@@ -1,6 +1,6 @@
 const cloud = require('wx-server-sdk')
 const defaultTemplate = require('./template-config')
-const { expiringSummary } = require('./summary')
+const defaultDinnerTemplate = require('./dinner-template-config')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 
@@ -12,6 +12,15 @@ const states = db.collection('kitchen_states')
 const settings = db.collection('app_settings')
 const sends = db.collection('reminder_sends')
 const users = db.collection('users')
+const dinnerTables = db.collection('dinner_tables')
+const recipes = db.collection('recipes')
+const customRecipes = db.collection('custom_recipes')
+
+const DEFAULT_DINNER_TIME = '16:00'
+// A late “what's for dinner” is useless, so a reminder that cannot be sent within this time is dropped.
+const DINNER_WINDOW_MINUTES = 120
+const PREPARED_DAYS = 3
+const DINNER_BATCH = 10
 
 function safeText(value, fallback = '', maxLength = 80) {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : fallback
@@ -35,9 +44,9 @@ function normalizedLeadDays(value) {
   return Number.isFinite(number) ? Math.min(3, Math.max(0, number)) : 1
 }
 
-function normalizedReminderTime(value) {
+function normalizedReminderTime(value, fallback = '19:00') {
   const matched = String(value || '').match(/^(\d{2}):(\d{2})$/)
-  if (!matched || Number(matched[1]) > 23 || Number(matched[2]) > 59) return '19:00'
+  if (!matched || Number(matched[1]) > 23 || Number(matched[2]) > 59) return fallback
   return `${matched[1]}:${matched[2]}`
 }
 
@@ -47,7 +56,18 @@ async function requireActiveUser(openId) {
   if (user.status === 'disabled') throw new Error('当前账号已停用')
 }
 
-function publicPreference(input, template) {
+function dinnerPreference(source, template) {
+  const ready = isDinnerTemplateReady(template)
+  return {
+    enabled: source.dinnerEnabled !== false,
+    time: normalizedReminderTime(source.dinnerTime, DEFAULT_DINNER_TIME),
+    availableCount: Math.max(0, Number(source.dinnerCount || 0)),
+    templateId: ready ? template.templateId : '',
+    templateReady: ready,
+  }
+}
+
+function publicPreference(input, template, dinnerTemplate) {
   const source = input || {}
   return {
     enabled: source.enabled === true,
@@ -57,6 +77,7 @@ function publicPreference(input, template) {
     subscriptionStatus: source.subscriptionStatus || 'unknown',
     templateId: template && template.templateId ? template.templateId : '',
     templateReady: Boolean(template && template.templateId && template.countKey && template.dateKey && template.nameKey),
+    dinner: dinnerPreference(source, dinnerTemplate),
   }
 }
 
@@ -73,8 +94,23 @@ async function getTemplate() {
   return hasCompleteMapping ? { ...defaultTemplate, ...override, ...runtimeOverride } : { ...defaultTemplate, ...runtimeOverride }
 }
 
+function isDinnerTemplateReady(template) {
+  const fields = template && template.fields
+  return Boolean(template && safeText(template.templateId) && fields && typeof fields === 'object' && Object.values(fields).some((text) => String(text).includes('{menu}')))
+}
+
+async function getDinnerTemplate() {
+  const override = await readDocument(settings, 'dinner_reminder_template') || {}
+  return {
+    templateId: safeText(override.templateId) || defaultDinnerTemplate.templateId,
+    fields: override.fields && typeof override.fields === 'object' ? override.fields : defaultDinnerTemplate.fields,
+    miniprogramState: ['developer', 'trial', 'formal'].includes(override.miniprogramState) ? override.miniprogramState : defaultDinnerTemplate.miniprogramState,
+  }
+}
+
 async function getPreference(openId) {
-  return publicPreference(await readDocument(preferences, openId), await getTemplate())
+  const [preference, template, dinnerTemplate] = await Promise.all([readDocument(preferences, openId), getTemplate(), getDinnerTemplate()])
+  return publicPreference(preference, template, dinnerTemplate)
 }
 
 async function savePreference(openId, payload = {}) {
@@ -89,6 +125,24 @@ async function savePreference(openId, payload = {}) {
       enabled: payload.enabled === true,
       reminderTime,
       leadDays,
+      ...(payload.dinner ? { dinnerEnabled: payload.dinner.enabled === true, dinnerTime: normalizedReminderTime(payload.dinner.time, DEFAULT_DINNER_TIME) } : {}),
+      updatedAt: db.serverDate(),
+    },
+  })
+  return getPreference(openId)
+}
+
+// Every “allow” is worth exactly one message, so accepted consents are counted and used up one by one.
+async function registerDinnerSubscription(openId, accepted) {
+  const current = await readDocument(preferences, openId) || {}
+  delete current._id
+  await preferences.doc(openId).set({
+    data: {
+      ...current,
+      openId,
+      dinnerEnabled: accepted ? true : current.dinnerEnabled !== false,
+      dinnerTime: normalizedReminderTime(current.dinnerTime, DEFAULT_DINNER_TIME),
+      dinnerCount: Math.max(0, Number(current.dinnerCount || 0)) + (accepted ? 1 : 0),
       updatedAt: db.serverDate(),
     },
   })
@@ -96,6 +150,10 @@ async function savePreference(openId, payload = {}) {
 }
 
 async function registerSubscription(openId, templateId, status) {
+  const dinnerTemplate = await getDinnerTemplate()
+  if (isDinnerTemplateReady(dinnerTemplate) && dinnerTemplate.templateId === safeText(templateId, '', 100)) {
+    return registerDinnerSubscription(openId, status === 'accept')
+  }
   const template = await getTemplate()
   if (!template || !template.templateId || template.templateId !== safeText(templateId, '', 100)) throw new Error('提醒模板配置不一致')
   const accepted = status === 'accept'
@@ -147,7 +205,7 @@ async function dispatchOne(preference, template, today) {
   if (await readDocument(sends, sendId)) return { skipped: 'already-sent' }
   await cloud.openapi.subscribeMessage.send({
     touser: preference.openId,
-    page: 'pages/home/index?from=expiry-reminder',
+    page: 'pages/pantry/index?from=expiry-reminder',
     lang: 'zh_CN',
     miniprogramState: template.miniprogramState || 'formal',
     templateId: template.templateId,
@@ -193,11 +251,136 @@ async function dispatchReminders() {
   return { configured: true, scanned: enabledPreferences.length, due: duePreferences.length, sent, outcomes }
 }
 
+function dateBefore(date, days) {
+  return new Date(new Date(`${date}T00:00:00Z`).getTime() - days * 86400000).toISOString().slice(0, 10)
+}
+
+function minutesOf(time) {
+  const [hours, minutes] = time.split(':').map(Number)
+  return hours * 60 + minutes
+}
+
+// Fits as many dish names as WeChat's 20 characters allow and says how many there are when some are left out.
+function menuText(names, limit = 20) {
+  const full = names.join('、')
+  if (full.length <= limit) return full
+  const suffix = `等${names.length}道菜`
+  for (let count = names.length - 1; count > 0; count -= 1) {
+    const text = `${names.slice(0, count).join('、')}${suffix}`
+    if (text.length <= limit) return text
+  }
+  return `今晚配好了${names.length}道菜`
+}
+
+function dinnerTemplateData(template, names, date) {
+  const [year, month, day] = date.split('-').map(Number)
+  return Object.keys(template.fields).reduce((data, key) => {
+    const text = String(template.fields[key]).replace('{menu}', () => menuText(names)).replace('{date}', `${year}年${month}月${day}日`)
+    return { ...data, [key]: { value: key.startsWith('thing') ? text.slice(0, 20) : text } }
+  }, {})
+}
+
+// Finds what tonight's page will show: today's edited menu, or the one prepared when an earlier dinner was decided.
+async function dinnerNames(householdId, today) {
+  const tables = (await dinnerTables.where({ householdId, date: command.gte(dateBefore(today, PREPARED_DAYS)) }).limit(PREPARED_DAYS + 1).get()).data
+    .sort((left, right) => (left.date < right.date ? 1 : -1))
+  const tonight = tables.find((table) => table.date === today)
+  if (tonight && tonight.status === 'decided') return { skipped: 'already-decided' }
+  const prepared = tables.map((table) => (table.upcoming || []).find((item) => item.date === today)).find(Boolean)
+  const ids = tonight ? tonight.dishes : prepared ? prepared.dishes : []
+  if (!ids.length) return { skipped: 'no-menu' }
+  const [published, custom] = await Promise.all([
+    recipes.where({ _id: command.in(ids), published: true }).limit(100).get(),
+    customRecipes.where({ _id: command.in(ids), householdId }).limit(100).get(),
+  ])
+  const byId = new Map(published.data.concat(custom.data).map((recipe) => [recipe._id, safeText(recipe.name, '', 30)]))
+  const names = ids.map((id) => byId.get(id)).filter(Boolean)
+  return names.length ? { names } : { skipped: 'no-menu' }
+}
+
+// Reserves today's message before sending it, so two overlapping runs can never remind the same person twice.
+async function claimSend(sendId, data) {
+  const add = () => sends.add({ data: { _id: sendId, ...data } })
+  try {
+    await add()
+  } catch (error) {
+    if (!/-502005|COLLECTION_NOT_EXIST|collection not exist/i.test(error && (error.message || error.errMsg) || '')) throw error
+    await db.createCollection('reminder_sends')
+    await add()
+  }
+}
+
+async function dispatchDinnerOne(preference, template, today) {
+  const { openId } = preference
+  const user = await readDocument(users, openId)
+  if (!user || user.status === 'disabled') return { skipped: 'no-user' }
+  const membership = await readDocument(members, openId)
+  const householdId = membership && membership.status === 'active' && membership.householdId ? membership.householdId : openId
+  const sendId = `dinner_${openId}_${today}`
+  if (await readDocument(sends, sendId)) return { skipped: 'already-sent' }
+  const { names, skipped } = await dinnerNames(householdId, today)
+  if (skipped) return { skipped }
+  await claimSend(sendId, { type: 'dinner', openId, householdId, date: today, names, sentAt: db.serverDate() })
+  try {
+    await cloud.openapi.subscribeMessage.send({
+      touser: openId,
+      page: 'pages/home/index?from=dinner-reminder',
+      lang: 'zh_CN',
+      miniprogramState: template.miniprogramState,
+      templateId: template.templateId,
+      data: dinnerTemplateData(template, names, today),
+    })
+  } catch (error) {
+    await sends.doc(sendId).remove()
+    // 43101 means the person has no consent left on WeChat's side, whatever our own count says.
+    if (Number(error && error.errCode) === 43101) await preferences.doc(openId).update({ data: { dinnerCount: 0, updatedAt: db.serverDate() } })
+    throw error
+  }
+  await preferences.doc(openId).update({ data: { dinnerCount: command.inc(-1), updatedAt: db.serverDate() } })
+  return { sent: true }
+}
+
+async function dispatchDinnerReminders() {
+  const template = await getDinnerTemplate()
+  if (!isDinnerTemplateReady(template)) return { configured: false, sent: 0 }
+  const now = chinaNow()
+  const minutes = minutesOf(`${now.hour}:${now.minute}`)
+  const waiting = []
+  for (let offset = 0; offset < 10000; offset += 100) {
+    const page = (await preferences.where({ dinnerEnabled: true, dinnerCount: command.gt(0) }).skip(offset).limit(100).get()).data
+    waiting.push(...page)
+    if (page.length < 100) break
+  }
+  const due = waiting.filter((item) => {
+    const late = minutes - minutesOf(normalizedReminderTime(item.dinnerTime, DEFAULT_DINNER_TIME))
+    return late >= 0 && late < DINNER_WINDOW_MINUTES
+  })
+  const outcomes = []
+  for (let index = 0; index < due.length; index += DINNER_BATCH) {
+    outcomes.push(...await Promise.all(due.slice(index, index + DINNER_BATCH).map((item) => dispatchDinnerOne(item, template, now.date).catch((error) => {
+      console.error('dinner reminder failed', item.openId, error)
+      return { error: error.message || error.errMsg || 'send-failed' }
+    }))))
+  }
+  return { configured: true, due: due.length, sent: outcomes.filter((item) => item.sent).length, outcomes }
+}
+
+// The two reminders are independent: a problem with one must not hold back the other.
+async function dispatchAll() {
+  const [dinner, expiry] = await Promise.allSettled([dispatchDinnerReminders(), dispatchReminders()])
+  const failed = [dinner, expiry].find((item) => item.status === 'rejected')
+  if (failed) {
+    console.error('reminder dispatch failed', failed.reason)
+    return { success: false, message: failed.reason.message || '提醒任务失败' }
+  }
+  return { success: true, data: { ...expiry.value, dinner: dinner.value } }
+}
+
 exports.main = async (event = {}) => {
   const { OPENID } = cloud.getWXContext()
   // Timer invocations have no user OPENID; requiring that property prevents clients spoofing TriggerName.
   if (!OPENID && event.TriggerName === 'dispatch-reminders-every-ten-minutes') {
-    try { return { success: true, data: await dispatchReminders() } } catch (error) { return { success: false, message: error.message || '提醒任务失败' } }
+    return dispatchAll()
   }
   if (!OPENID) return { success: false, message: '无法识别当前微信用户' }
   try {

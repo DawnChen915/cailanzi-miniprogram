@@ -709,19 +709,22 @@ function ingredientCalories(ingredient) {
   if (['个', '根', '颗', '盒', '瓶'].includes(unit)) {
     if (name.includes('蛋')) return quantity * 75
     if (name.includes('玉米')) return quantity * 110
+    if (/(饺子|馄饨)皮/.test(name)) return quantity * 25
     if (name.includes('牛奶') || name.includes('酸奶')) return quantity * 120
     return quantity * (category === 'fruit' ? 70 : category === 'staple' ? 100 : 45)
   }
   const grams = quantity * (unit === '千克' || unit === '升' ? 1000 : unit === '斤' ? 500 : 1)
   let density = 0.35
-  if (/油/.test(name)) density = 9
-  else if (/花生|芝麻|坚果/.test(name)) density = 6
+  // “油麦菜”, “酱油” and “蚝油” contain the character for oil without being cooking fat.
+  if (/油/.test(name) && !/油麦|油菜|油豆|酱油|蚝油/.test(name)) density = 9
+  else if (/花生|芝麻|松子|坚果/.test(name)) density = 6
   else if (/糖|蜂蜜/.test(name)) density = 4
   else if (/大米|面粉|面条|粉丝|燕麦|面包/.test(name)) density = 3.5
   else if (/五花肉|香肠|腊肉|培根/.test(name)) density = 4
   else if (/猪肉|牛肉|羊肉|排骨/.test(name)) density = 2.5
   else if (/鸡|鸭/.test(name)) density = 2
   else if (/蛋/.test(name)) density = 1.45
+  else if (/豆腐干|香干|豆干/.test(name)) density = 1.6
   else if (/豆腐/.test(name)) density = 0.8
   else if (/鱼|虾|蟹|贝/.test(name) || category === 'aquatic') density = 1.2
   else if (category === 'dairy') density = 0.75

@@ -3,21 +3,15 @@ const { authStore } = require('./auth-store')
 const { householdStore } = require('./household-store')
 const { preferenceStore } = require('./preference-store')
 const { ingredientIconPath } = require('../utils/ingredient-icons')
-const {
-  buildStorageFields,
-  calculateShelfLifeExpiryDate,
-  effectiveUseByDate,
-  explicitExpiryDate,
-  storageAdviceFor,
-  storageAdviceView,
-  todayText,
-} = require('../utils/storage-advice')
+const { SLOT_LABELS, classifyRecipe, isPantryBasic, mainIngredientIds } = require('../utils/dinner-planner')
 
 const CLOUD_REFRESH_INTERVAL_MS = 60 * 1000
 
 const STORE_KEY = 'cailanzi-mini-kitchen-v3'
 const DIRTY_KEY = 'cailanzi-mini-kitchen-dirty-v2'
 const PATCH_KEY = 'cailanzi-mini-kitchen-patch-v1'
+const RECIPES_KEY = 'cailanzi-mini-recipes-v1'
+const MANUAL_SHOPPING_PREFIX = 'manual-shopping-'
 
 const categories = {
   vegetable: { label: '蔬菜', emoji: '🥬' },
@@ -330,13 +324,40 @@ function dimension(unit) {
   return `count:${unit}`
 }
 
+function ingredientUnitProfile(ingredientId) {
+  return ingredientUnitProfiles[ingredientId] || null
+}
+
 function canonicalIngredientIdForItem(item) {
   const profileId = ingredientIdByName[ingredientNameKey(item && item.name)]
   return profileId || safeText(item && item.ingredientId, '', 120)
 }
 
-function pantryIngredientMatches(item, ingredientId) {
-  return item && (item.ingredientId === ingredientId || canonicalIngredientIdForItem(item) === ingredientId)
+function ingredientUnitsCompatible(ingredientId, leftUnit, rightUnit) {
+  if (dimension(leftUnit) === dimension(rightUnit)) return true
+  const profile = ingredientUnitProfile(ingredientId)
+  if (!profile) return false
+  return (leftUnit === profile.countUnit && dimension(rightUnit) === 'mass')
+    || (rightUnit === profile.countUnit && dimension(leftUnit) === 'mass')
+}
+
+function effectiveUnitWeight(ingredientId, unit, override = 0) {
+  const profile = ingredientUnitProfile(ingredientId)
+  if (!profile || profile.countUnit !== unit) return 0
+  const customWeight = Number(override)
+  return Number.isFinite(customWeight) && customWeight > 0 ? Math.min(10000, customWeight) : profile.gramsPerUnit
+}
+
+function pantryEstimateText(item) {
+  const ingredientId = canonicalIngredientIdForItem(item)
+  const gramsPerUnit = effectiveUnitWeight(ingredientId, item && item.unit, item && item.unitWeight)
+  return gramsPerUnit ? `1${item.unit}≈${Math.round(gramsPerUnit)}克` : ''
+}
+
+function fromBase(quantity, unit) {
+  if (unit === '千克' || unit === '升') return quantity / 1000
+  if (unit === '斤') return quantity / 500
+  return quantity
 }
 
 function quantityText(quantity, unit) {
@@ -359,47 +380,71 @@ function ingredientNamesMatch(inputName, recipeName) {
   return inputKey === recipeKey || (recipeKey.length >= 2 && inputKey.includes(recipeKey))
 }
 
-function isEssentialIngredient(ingredient) {
-  return ingredient[2] !== 'seasoning' && !['小葱', '大葱', '香葱', '生姜', '姜块', '大蒜', '蒜头'].includes(ingredientNameKey(ingredient[1]))
+function defaultThreshold(unit) {
+  if (unit === '克' || unit === '毫升') return 100
+  if (unit === '千克' || unit === '斤' || unit === '升') return 0.2
+  return 1
 }
 
-function ingredientAvailability(pantry, ingredient) {
-  const available = pantryHasIngredient(pantry, ingredient.id) ? 1 : 0
-  return {
-    ...ingredient,
-    available,
-    short: available ? 0 : 1,
-  }
+function adjustmentStep(unit) {
+  if (unit === '克' || unit === '毫升') return 50
+  if (unit === '千克' || unit === '斤' || unit === '升') return 0.1
+  return 1
 }
 
-function recipeMark(name) {
-  return String(name || '菜').trim().slice(0, 1) || '菜'
+function receiptIngredientId(item) {
+  return canonicalIngredientIdForItem(item) || `name:${ingredientNameKey(item && item.name)}`
 }
 
-// Returns presentation-only dish tags without changing recipe data or recommendation scoring.
-function recipeTypeTags(recipe) {
-  const name = String(recipe && recipe.name || '')
-  const tags = ['home']
-  if (Number(recipe && recipe.time) <= 30) tags.push('quick')
-  if (/汤|羹|粥|煲|炖/.test(name)) tags.push('soup')
-  if (/炒|烧|排骨|鸡|肉|鱼|虾|豆腐|茄|宫保|糖醋|红烧/.test(name)) tags.push('rice')
-  return tags
+// Builds a canonical key so count and weight forms of supported ingredients share one shopping row.
+function receiptShoppingKey(item) {
+  const ingredientId = receiptIngredientId(item)
+  if (!ingredientId || ingredientId === 'name:') return ''
+  const category = categoryOrder.includes(item && item.category) ? item.category : 'other'
+  const unit = units.includes(item && item.unit) ? item.unit : '个'
+  const profile = ingredientUnitProfile(ingredientId)
+  const normalizedDimension = profile && (dimension(unit) === 'mass' || unit === profile.countUnit) ? 'mass' : dimension(unit)
+  return `${ingredientId}:${category}:${normalizedDimension}`
 }
 
-function dateStatus(dateText) {
-  if (!dateText) return 'enough'
-  const expireAt = new Date(`${dateText}T23:59:59`).getTime()
-  if (expireAt < Date.now()) return 'expired'
-  return Math.ceil((expireAt - Date.now()) / 86400000) <= 2 ? 'expiring' : 'enough'
+function receiptShoppingBaseAmount(item) {
+  const quantity = Number(item && (item.quantity !== undefined ? item.quantity : item.purchaseQuantity))
+  const unit = units.includes(item && item.unit) ? item.unit : '个'
+  const ingredientId = receiptIngredientId(item)
+  if (!Number.isFinite(quantity) || quantity <= 0) return 0
+  const profile = ingredientUnitProfile(ingredientId)
+  if (profile && unit === profile.countUnit) return quantity * effectiveUnitWeight(ingredientId, unit, item && item.unitWeight)
+  return base(quantity, unit)
+}
+
+function receiptShoppingFromBase(amount, item) {
+  const unit = units.includes(item && item.unit) ? item.unit : '个'
+  const ingredientId = receiptIngredientId(item)
+  const profile = ingredientUnitProfile(ingredientId)
+  if (profile && unit === profile.countUnit) return amount / effectiveUnitWeight(ingredientId, unit, item && item.unitWeight)
+  return fromBase(amount, unit)
+}
+
+// Totals receipt quantities in base units so equivalent units can deduct the same shopping row.
+function receiptShoppingAmounts(items = []) {
+  return items.reduce((amounts, item) => {
+    const key = receiptShoppingKey(item)
+    if (!key) return amounts
+    const quantity = receiptShoppingBaseAmount(item)
+    if (!quantity) return amounts
+    amounts[key] = (amounts[key] || 0) + quantity
+    return amounts
+  }, {})
 }
 
 function itemStatus(item) {
-  const expiryDate = explicitExpiryDate(item)
-  if (expiryDate) {
-    if (item && item.expiryReminderIgnored) return 'retained'
-    return dateStatus(expiryDate)
+  if (item.expireDate) {
+    const expireAt = new Date(`${item.expireDate}T23:59:59`).getTime()
+    if (expireAt < Date.now()) return 'expired'
+    const diff = Math.ceil((expireAt - Date.now()) / 86400000)
+    if (diff <= 2) return 'expiring'
   }
-  return dateStatus(safeDate(item && item.recommendedUseBy)) === 'enough' ? 'enough' : 'advisory'
+  return item.quantity <= item.threshold ? 'low' : 'enough'
 }
 
 function statusText(item) {
@@ -422,98 +467,27 @@ function statusText(item) {
   return effectiveUseByDate(item) ? '建议期内' : ''
 }
 
-const pantryStatusOrder = { expired: 0, expiring: 1, advisory: 2, enough: 3, retained: 4 }
-
-// Keeps every pantry sorting mode deterministic while retaining earlier batches as tie-breakers.
-function comparePantryItems(a, b, sortBy) {
-  const aDate = safeDate(a.stockedAt) || effectiveUseByDate(a) || ''
-  const bDate = safeDate(b.stockedAt) || effectiveUseByDate(b) || ''
-  const nameDifference = ingredientNameKey(a.name).localeCompare(ingredientNameKey(b.name))
-  if (sortBy === 'newest') return (bDate || '0000-00-00').localeCompare(aDate || '0000-00-00') || nameDifference
-  if (sortBy === 'oldest') return (aDate || '9999-12-31').localeCompare(bDate || '9999-12-31') || nameDifference
-  if (sortBy === 'name') return nameDifference || (aDate || '9999-12-31').localeCompare(bDate || '9999-12-31')
-  const statusDifference = pantryStatusOrder[itemStatus(a)] - pantryStatusOrder[itemStatus(b)]
-  return statusDifference || (aDate || '9999-12-31').localeCompare(bDate || '9999-12-31') || nameDifference
+function isManualShopping(item) {
+  return String(item && item.id || '').startsWith(MANUAL_SHOPPING_PREFIX)
 }
 
-function isManagedPantryItem(item) {
-  return item && item.category !== 'seasoning'
+// Seasonings generated from recipes are folded away; anything the user added by hand always stays on the list.
+function isFoldedBasic(item) {
+  return !isManualShopping(item) && isPantryBasic(ingredientNameKey(item.name), item.category)
 }
 
-// Excludes explicitly expired batches from recipe matching even when the user keeps them for later handling.
-function isUsablePantryItem(item) {
-  const expiryDate = explicitExpiryDate(item)
-  return isManagedPantryItem(item) && (!expiryDate || expiryDate >= todayText())
-}
-
-function pantryHasIngredient(pantry, ingredientId) {
-  return pantry.some((item) => isUsablePantryItem(item) && pantryIngredientMatches(item, ingredientId))
-}
-
-// Treats the same ingredient bought on different dates as separate pantry batches.
-function pantryHasBatch(pantry, ingredientId, name, stockedAt, ignoredId = '') {
-  const nameKey = ingredientNameKey(name)
-  const date = safeDate(stockedAt)
-  return pantry.some((item) => item.id !== ignoredId && isManagedPantryItem(item)
-    && (pantryIngredientMatches(item, ingredientId) || ingredientNameKey(item.name) === nameKey)
-    && safeDate(item.stockedAt) === date)
-}
-
-function matchRecipe(recipe, pantry, servings) {
-  const needs = recipe.ingredients.map((ingredient) => ({
-    id: ingredient[0],
-    name: ingredient[1],
-    category: ingredient[2],
-    quantity: ingredient[3] * servings / recipe.base,
-    unit: ingredient[4],
-    essential: isEssentialIngredient(ingredient),
-  })).map((need) => ingredientAvailability(pantry, need))
-  const missing = needs.filter((need) => need.short > 0)
-  const missingEssential = missing.filter((need) => need.essential)
-  const essentialNeeds = needs.filter((need) => need.essential)
-  const stockedEssential = essentialNeeds.filter((need) => need.available).length
-  const expiringIds = new Set(pantry.filter((item) => isManagedPantryItem(item) && ['expiring', 'advisory'].includes(itemStatus(item))).map((item) => item.ingredientId))
-  const ready = missingEssential.length === 0
-  return {
-    ...recipe,
-    mark: recipeMark(recipe.name),
-    typeTags: recipeTypeTags(recipe),
-    ready,
-    missingCount: missingEssential.length,
-    percentage: essentialNeeds.length ? Math.round(stockedEssential / essentialNeeds.length * 100) : 100,
-    usesExpiring: needs.some((need) => expiringIds.has(need.id)),
-    missingText: missingEssential.length
-      ? `还缺 ${missingEssential.slice(0, 2).map((need) => need.name).join('、')}${missingEssential.length > 2 ? `等${missingEssential.length}样` : ''}`
-      : '主要食材已齐',
-  }
-}
-
-// Combines practical kitchen fit with the current user's explicit and learned preferences.
-function personalizedRecipe(recipe) {
-  const meta = preferenceStore.recipeMeta(recipe)
-  const household = householdStore.household || {}
-  const wish = (household.mealWishes || []).find((item) => item.recipeId === recipe.id)
-  const maxTime = Number(preferenceStore.data.preferredMaxTime || 45)
-  const cookedAt = meta.lastCookedAt ? new Date(meta.lastCookedAt).getTime() : 0
-  const recentlyCooked = cookedAt > 0 && Date.now() - cookedAt < 3 * 86400000
-  const score = (recipe.ready ? 35 : 0)
-    + (recipe.usesExpiring ? 25 : 0)
-    + (meta.favorite ? 20 : 0)
-    + (meta.liked ? 15 : 0)
-    + Math.min(18, Number(wish && wish.count || 0) * 6)
-    - (meta.disliked ? 30 : 0)
-    - Number(recipe.missingCount || 0) * 10
-    + (Number(recipe.time || 0) <= maxTime ? 8 : -10)
-    + Math.min(12, Number(meta.cookedCount || 0) * 3)
-    - (recentlyCooked ? 20 : 0)
-  return { ...recipe, ...meta, recommendationScore: score, recentlyCooked, wantedByMe: Boolean(wish && wish.wantedByMe), wishCount: Number(wish && wish.count || 0), wishMembers: wish && wish.members || [] }
+function recipeMatchesQuery(recipe, query) {
+  if (!query) return true
+  const key = ingredientNameKey(query).toLowerCase()
+  const matches = (text) => String(text || '').toLowerCase().includes(query) || ingredientNameKey(text).toLowerCase().includes(key)
+  return matches(recipe.name) || (recipe.ingredients || []).some((item) => matches(item[1]))
 }
 
 class KitchenStore {
   constructor() {
     this.initialized = false
     this.state = defaultState()
-    // 菜谱以云数据库 recipes 集合为准，JSON 导入后由 kitchen/bootstrap 读取。
+    // 菜谱以云数据库 recipes 集合为准，由 kitchen/bootstrap 读取；本地缓存只用于让首页立即有内容。
     this.recipes = []
     this.listeners = []
     this.sync = { state: 'connecting', title: '正在连接云端', detail: '本地数据可继续使用' }
@@ -522,9 +496,6 @@ class KitchenStore {
     this.localRevision = 0
     this.savingCloud = false
     this.saveAgain = false
-    this.addRequested = false
-    this.receiptScanRequested = false
-    this.quickSetupRequested = false
     this.householdId = ''
     this.localBaseline = clone(this.state)
     this.pendingPatch = null
@@ -543,6 +514,8 @@ class KitchenStore {
     this.localBaseline = clone(this.state)
     this.localDirty = Boolean(wx.getStorageSync(DIRTY_KEY))
     wx.setStorageSync(STORE_KEY, this.state)
+    const cachedRecipes = wx.getStorageSync(RECIPES_KEY)
+    if (Array.isArray(cachedRecipes)) this.recipes = cachedRecipes
     this.emit()
     this.loadCloudData()
   }
@@ -600,7 +573,10 @@ class KitchenStore {
       const localState = clone(this.state)
       let shouldUploadLocal = this.localDirty
       const data = await callCloud('kitchen', 'bootstrap', { initialState: this.state })
-      if (Array.isArray(data.recipes) && data.recipes.length) this.recipes = data.recipes
+      if (Array.isArray(data.recipes) && data.recipes.length) {
+        this.recipes = data.recipes
+        wx.setStorageSync(RECIPES_KEY, this.recipes)
+      }
       if (data.householdId && this.householdId && data.householdId !== this.householdId) {
         wx.removeStorageSync(this.patchKey())
         wx.removeStorageSync(this.dirtyKey())
@@ -608,7 +584,7 @@ class KitchenStore {
         this.pendingPatch = null
         this.localDirty = false
         shouldUploadLocal = false
-        wx.showToast({ title: '家庭已切换，已刷新家中食材', icon: 'none' })
+        wx.showToast({ title: '家庭已切换，已刷新数据', icon: 'none' })
       } else if (data.householdId) {
         this.householdId = data.householdId
       }
@@ -761,59 +737,18 @@ class KitchenStore {
   }
 
   metrics() {
-    const matches = this.recipes.map((recipe) => personalizedRecipe(matchRecipe(recipe, this.state.pantry, this.state.servings)))
-    const managedPantry = this.state.pantry.filter(isManagedPantryItem)
-    const actionableExpired = managedPantry.filter((item) => itemStatus(item) === 'expired')
+    const toBuy = this.state.shopping.filter((item) => !isFoldedBasic(item))
     return {
-      total: managedPantry.length,
-      expiring: managedPantry.filter((item) => ['expired', 'expiring', 'advisory'].includes(itemStatus(item))).length,
-      expired: actionableExpired.length,
-      ready: matches.filter((recipe) => recipe.ready && (recipe.custom || (!recipe.hidden && !recipe.excluded))).length,
-      shopping: this.state.shopping.length,
+      total: new Set(this.state.pantry.map((item) => item.ingredientId)).size,
+      shopping: toBuy.filter((item) => !item.checked).length,
       purchased: this.state.shopping.filter((item) => item.checked).length,
     }
   }
 
-  homeView() {
-    const matches = this.recipes.map((recipe) => personalizedRecipe(matchRecipe(recipe, this.state.pantry, this.state.servings)))
-    const managedPantry = this.state.pantry.filter(isManagedPantryItem)
-    const attention = managedPantry.filter((item) => ['expired', 'expiring', 'advisory'].includes(itemStatus(item)))
-      .sort((a, b) => ({ expired: 0, expiring: 1, advisory: 2 }[itemStatus(a)] || 3) - ({ expired: 0, expiring: 1, advisory: 2 }[itemStatus(b)] || 3))
-      .slice(0, 4)
-      .map((item) => ({ ...item, iconPath: ingredientIconPath(item.name), categoryEmoji: categoryEmoji(item.category), status: statusText(item), storageText: storageAdviceView(item).methodLabel }))
-    const suggested = matches.filter((recipe) => !recipe.hidden && !recipe.excluded)
-      .sort((a, b) => b.recommendationScore - a.recommendationScore || Number(b.ready) - Number(a.ready) || a.missingCount - b.missingCount || b.percentage - a.percentage)
-      .slice(0, 3)
-    return { metrics: this.metrics(), attention, suggested, pantryEmpty: managedPantry.length === 0 }
-  }
-
-  pantryView(filter = 'all', sortBy = 'status') {
-    const managedPantry = this.state.pantry.filter(isManagedPantryItem)
-    const pantry = managedPantry.filter((item) => filter === 'all' || item.category === filter)
-      .sort((a, b) => comparePantryItems(a, b, sortBy))
-      .map((item) => {
-        const advice = storageAdviceView(item)
-        const useByDate = effectiveUseByDate(item)
-        const stockedAt = safeDate(item.stockedAt)
-        const hasQuantity = Object.prototype.hasOwnProperty.call(item, 'quantity') && Number.isFinite(Number(item.quantity)) && units.includes(item.unit)
-        return {
-          ...item,
-          iconPath: ingredientIconPath(item.name),
-          categoryEmoji: categoryEmoji(item.category),
-          status: statusText(item),
-          statusClass: itemStatus(item),
-          storageText: `${advice.methodLabel}${advice.temperature ? ` ${advice.temperature}` : ''}`,
-          amountText: hasQuantity ? quantityText(item.quantity, item.unit) : '数量未记录',
-          amountMissing: !hasQuantity,
-          adviceText: advice.range ? `建议 ${advice.range}` : '暂无具体时长建议',
-          useByText: useByDate ? `${explicitExpiryDate(item) ? '保质期至' : '建议日期'} ${useByDate}` : '',
-          stockedAtText: stockedAt ? `入库 ${stockedAt.slice(5)}` : '入库日期未记录',
-          listMetaText: `${stockedAt ? `入库 ${stockedAt.slice(5)}` : '入库日期未记录'} · ${advice.methodLabel}`,
-          canKeepExpired: itemStatus(item) === 'expired',
-          adviceTip: advice.tip,
-          sourceText: advice.sourceText,
-        }
-      })
+  pantryView(filter = 'all') {
+    const pantry = this.state.pantry.filter((item) => filter === 'all' || item.category === filter)
+      .sort((a, b) => ({ expired: 0, expiring: 1, low: 2, enough: 3 }[itemStatus(a)] - ({ expired: 0, expiring: 1, low: 2, enough: 3 }[itemStatus(b)])))
+      .map((item) => ({ ...item, iconPath: ingredientIconPath(item.name), categoryEmoji: categoryEmoji(item.category), status: statusText(item), statusClass: itemStatus(item), quantityText: quantityText(item.quantity, item.unit), unitWeightText: pantryEstimateText(item), locationText: (locationOptions.find((option) => option.id === item.location) || locationOptions[0]).label }))
     return {
       pantry,
       categoryFilters: [{ id: 'all', label: `全部 ${managedPantry.length}` }].concat(managedCategoryOrder.map((id) => ({ id, label: categories[id].label }))),
@@ -822,44 +757,55 @@ class KitchenStore {
     }
   }
 
-  recipesView(filter = 'all', query = '', type = 'public') {
+  // Lists the catalog for browsing; tonight's dishes stay on top and preferences only reorder or hide the rest.
+  recipesView(filter = 'all', query = '', selectedIds = []) {
     const normalizedQuery = String(query || '').trim().toLowerCase()
-    const allRecipes = this.recipes.map((recipe) => personalizedRecipe({ ...matchRecipe(recipe, this.state.pantry, this.state.servings), selected: this.state.selectedIds.includes(recipe.id) }))
-    const typedRecipes = allRecipes.filter((recipe) => type === 'private' ? recipe.custom : !recipe.custom)
-    // Keep already-selected dishes visible so a private preference cannot create an unreachable shared-menu item.
-    const visibleRecipes = type === 'private' ? typedRecipes : typedRecipes.filter((recipe) => recipe.selected || (!recipe.hidden && !recipe.excluded))
-    const recipeFilters = [
-      { id: 'all', label: type === 'private' ? '全部' : '推荐' },
-      { id: 'ready', label: '能做' },
-      { id: 'wanted', label: '想吃' },
-      { id: 'favorite', label: '收藏' },
-    ]
+    const selected = new Set(selectedIds)
+    const allRecipes = this.recipes.map((recipe) => {
+      const mainIds = new Set(mainIngredientIds(recipe))
+      const meta = preferenceStore.recipeMeta(recipe)
+      return {
+        ...recipe,
+        ...meta,
+        ...householdStore.wishMeta(recipe.id),
+        slot: classifyRecipe(recipe),
+        slotLabel: SLOT_LABELS[classifyRecipe(recipe)],
+        mainText: (recipe.ingredients || []).filter((item) => mainIds.has(item[0]) && !meta.omittedIds.includes(item[0])).map((item) => item[1]).slice(0, 4).join('、'),
+        selected: selected.has(recipe.id),
+      }
+    })
+    const visibleRecipes = allRecipes.filter((recipe) => recipe.selected || (!recipe.hidden && !recipe.excluded))
+    const score = (recipe) => (recipe.favorite ? 4 : 0) + (recipe.liked ? 2 : 0) - (recipe.disliked ? 6 : 0)
     const recipes = visibleRecipes.filter((recipe) => {
-      const searchable = `${recipe.name || ''} ${(recipe.ingredients || []).map((item) => item[1]).join(' ')}`.toLowerCase()
-      if (normalizedQuery && !searchable.includes(normalizedQuery)) return false
-      if (filter === 'wanted') return recipe.wishCount > 0
+      if (!recipeMatchesQuery(recipe, normalizedQuery)) return false
       if (filter === 'favorite') return recipe.favorite
-      if (filter === 'ready') return recipe.ready
-      if (['home', 'quick', 'rice', 'soup'].includes(filter)) return (recipe.typeTags || []).includes(filter)
-      return true
-    }).sort((a, b) => Number(b.selected) - Number(a.selected) || b.recommendationScore - a.recommendationScore || Number(b.ready) - Number(a.ready) || a.missingCount - b.missingCount)
+      return filter === 'all' || recipe.slot === filter
+    }).sort((a, b) => Number(b.selected) - Number(a.selected) || score(b) - score(a))
     return {
-      servings: this.state.servings,
       recipes,
-      recipeFilters,
-      recipeTypes: [
-        { id: 'public', label: '精选菜谱', count: allRecipes.filter((recipe) => !recipe.custom).length },
-        { id: 'private', label: '我家私房菜', count: allRecipes.filter((recipe) => recipe.custom).length },
-      ],
-      selectedCount: this.state.selectedIds.length,
-      hiddenPreferenceCount: type === 'private' ? 0 : typedRecipes.length - visibleRecipes.length,
+      recipeFilters: [{ id: 'all', label: '全部' }]
+        .concat(Object.keys(SLOT_LABELS).map((id) => ({ id, label: SLOT_LABELS[id] })), { id: 'favorite', label: '收藏' }),
+      hiddenPreferenceCount: allRecipes.length - visibleRecipes.length,
       metrics: this.metrics(),
     }
   }
 
   shoppingView() {
-    const groups = categoryOrder.map((id) => ({ id, label: categories[id].label, emoji: categories[id].emoji, items: this.state.shopping.filter((item) => item.category === id).map((item) => ({ ...item, iconPath: ingredientIconPath(item.name), categoryEmoji: categoryEmoji(item.category), amountText: quantityText(item.purchaseQuantity, item.unit) })) })).filter((group) => group.items.length)
-    return { groups, metrics: this.metrics() }
+    const decorate = (item) => ({
+      ...item,
+      iconPath: ingredientIconPath(item.name),
+      categoryEmoji: categoryEmoji(item.category),
+      amountText: quantityText(item.purchaseQuantity, item.unit),
+      sourceText: isManualShopping(item) ? '' : (item.sources || []).join('、'),
+    })
+    const toBuy = this.state.shopping.filter((item) => !isFoldedBasic(item))
+    const groups = categoryOrder.map((id) => ({
+      id,
+      label: categories[id].label,
+      emoji: categories[id].emoji,
+      items: toBuy.filter((item) => item.category === id).map(decorate),
+    })).filter((group) => group.items.length)
+    return { groups, basics: this.state.shopping.filter(isFoldedBasic).map(decorate), hasPantry: this.state.pantry.length > 0, metrics: this.metrics() }
   }
 
   findShopping(id) {
@@ -872,7 +818,7 @@ class KitchenStore {
   }
 
   profileView() {
-    return { syncState: this.sync.state, syncTitle: this.sync.title, syncDetail: this.sync.detail, metrics: this.metrics() }
+    return { syncState: this.sync.state, syncTitle: this.sync.title, syncDetail: this.sync.detail, hasPantry: this.state.pantry.length > 0, metrics: this.metrics() }
   }
 
   findPantry(id) {
@@ -1055,29 +1001,9 @@ class KitchenStore {
     this.persist()
   }
 
-  retainExpiredPantry(id) {
-    const item = this.findPantry(id)
-    if (!item || itemStatus(item) !== 'expired') return false
-    this.state.pantry = this.state.pantry.map((row) => row.id === id ? { ...row, expiryReminderIgnored: true } : row)
-    this.persist()
-    return true
-  }
-
-  clearExpiredPantry() {
-    const expiredIds = new Set(this.state.pantry.filter((item) => isManagedPantryItem(item) && itemStatus(item) === 'expired').map((item) => item.id))
-    if (!expiredIds.size) return 0
-    this.state.pantry = this.state.pantry.filter((item) => !expiredIds.has(item.id))
-    this.persist()
-    return expiredIds.size
-  }
-
-  adjustServings(delta) {
-    this.state.servings = Math.min(8, Math.max(1, this.state.servings + Number(delta)))
-    this.persist()
-  }
-
-  toggleRecipe(id) {
-    this.state.selectedIds = this.state.selectedIds.includes(id) ? this.state.selectedIds.filter((recipeId) => recipeId !== id) : this.state.selectedIds.concat(id)
+  // Remembers how many people usually eat; the dinner store uses it as each day's starting point.
+  setServings(servings) {
+    this.state.servings = servings
     this.persist()
   }
 
@@ -1129,16 +1055,11 @@ class KitchenStore {
     return saved
   }
 
-  // Removes a household custom recipe and clears it from the current menu if selected.
+  // Removes a household custom recipe; the dinner store drops it from tonight's menu when recipes change.
   async deleteCustomRecipe(id) {
     await callCloud('kitchen', 'deleteCustomRecipe', { id })
     this.recipes = this.recipes.filter((recipe) => recipe.id !== id)
-    if (this.state.selectedIds.includes(id)) {
-      this.state.selectedIds = this.state.selectedIds.filter((recipeId) => recipeId !== id)
-      this.persist()
-    } else {
-      this.emit()
-    }
+    this.emit()
   }
 
   // Applies a family-visible image override to a public recipe in the local catalog after cloud authorization.
@@ -1157,24 +1078,48 @@ class KitchenStore {
     return saved
   }
 
-  generateShopping() {
-    if (!this.state.selectedIds.length) throw new Error('请先选择菜谱')
-    const manualItems = this.state.shopping.filter((item) => String(item.id).startsWith('manual-shopping-'))
-    const merged = {}
-    const selectedRecipes = this.recipes.filter((recipe) => this.state.selectedIds.includes(recipe.id))
-    if (!selectedRecipes.length) throw new Error('所选菜谱已失效，请重新选择')
-    selectedRecipes.forEach((recipe) => recipe.ingredients.filter(isEssentialIngredient).forEach((ingredient) => {
-      if (pantryHasIngredient(this.state.pantry, ingredient[0])) return
-      const key = `${ingredient[0]}:${ingredient[4]}`
-      const required = ingredient[3] * this.state.servings / recipe.base
-      if (!merged[key]) merged[key] = { id: key, ingredientId: ingredient[0], name: ingredient[1], category: ingredient[2], unit: ingredient[4], requiredQuantity: 0, sources: [], checked: false }
-      merged[key].requiredQuantity += required
-      merged[key].sources.push(recipe.name)
-    }))
-    const generatedItems = Object.values(merged).map((item) => ({ ...item, purchaseQuantity: item.requiredQuantity }))
-    this.state.shopping = generatedItems.concat(manualItems)
+  // Replaces recipe-generated rows with tonight's needs while keeping manual rows and items already ticked off.
+  setDinnerShopping(items) {
+    const manualItems = this.state.shopping.filter(isManualShopping)
+    const checkedIds = new Set(this.state.shopping.filter((item) => item.checked).map((item) => item.id))
+    const manualIngredients = new Set(manualItems.map((item) => item.ingredientId))
+    const generated = items.map((item) => ({
+      id: item.id,
+      ingredientId: item.ingredientId,
+      name: item.name,
+      category: item.category,
+      unit: item.unit,
+      requiredQuantity: item.quantity,
+      purchaseQuantity: item.quantity,
+      sources: item.sources,
+      checked: checkedIds.has(item.id),
+    })).filter((item) => !(isFoldedBasic(item) && manualIngredients.has(item.ingredientId)))
+    this.state.shopping = generated.concat(manualItems)
     this.persist()
-    return generatedItems.length
+    return this.metrics().shopping
+  }
+
+  // Drops generated rows that will be left out of tonight's dishes; anything added by hand stays.
+  dropDinnerShopping(ids) {
+    const shopping = this.state.shopping.filter((item) => isManualShopping(item) || !ids.includes(item.id))
+    if (shopping.length === this.state.shopping.length) return
+    this.state.shopping = shopping
+    this.persist()
+  }
+
+  // Moves one assumed-at-home seasoning onto the visible list when the user says it has run out.
+  needBasic(id) {
+    this.state.shopping = this.state.shopping.map((item) => item.id === id ? { ...item, id: `${MANUAL_SHOPPING_PREFIX}${Date.now()}`, sources: ['家里没有了'], checked: false } : item)
+    this.persist()
+  }
+
+  // Finishes a shopping trip by dropping ticked rows; nothing has to be recorded anywhere else.
+  clearPurchased() {
+    const purchased = this.state.shopping.filter((item) => item.checked)
+    if (!purchased.length) throw new Error('请先勾选已经买到的食材')
+    this.state.shopping = this.state.shopping.filter((item) => !item.checked)
+    this.persist()
+    return purchased.length
   }
 
   toggleShopping(id) {
@@ -1193,7 +1138,7 @@ class KitchenStore {
     if (editingId) {
       this.state.shopping = this.state.shopping.map((item) => item.id === editingId ? { ...item, ingredientId, name, category, unit, requiredQuantity: purchaseQuantity, purchaseQuantity } : item)
     } else {
-      this.state.shopping.push({ id: `manual-shopping-${Date.now()}`, ingredientId, name, category, unit, requiredQuantity: purchaseQuantity, purchaseQuantity, sources: ['手动添加'], checked: false })
+      this.state.shopping.push({ id: `${MANUAL_SHOPPING_PREFIX}${Date.now()}`, ingredientId, name, category, unit, requiredQuantity: purchaseQuantity, purchaseQuantity, sources: ['手动添加'], checked: false })
     }
     this.persist()
   }
@@ -1221,52 +1166,33 @@ class KitchenStore {
     return { completed: purchased.length, added }
   }
 
-  cookPlan() {
-    const selected = this.recipes.filter((recipe) => this.state.selectedIds.includes(recipe.id))
-    return { selected, servings: this.state.servings }
-  }
-
-  applyCookSelected(selected) {
-    this.state.selectedIds = []
-    this.persist()
-    return Array.isArray(selected) ? selected.length : 0
-  }
-
-  recipeDetail(id) {
+  // Shows a recipe exactly as written, for its own number of servings.
+  recipeDetail(id, selected = false) {
     const recipe = this.findRecipe(id)
     if (!recipe) return null
-    return personalizedRecipe({
+    return {
       ...recipe,
-      mark: recipeMark(recipe.name),
-      selected: this.state.selectedIds.includes(recipe.id),
-      servings: this.state.servings,
-      ingredientsView: recipe.ingredients.map((ingredient) => ({ id: `${ingredient[0]}:${ingredient[4]}`, name: ingredient[1], iconPath: ingredientIconPath(ingredient[1]), categoryEmoji: categoryEmoji(ingredient[2]), amountText: quantityText(ingredient[3] * this.state.servings / recipe.base, ingredient[4]) })),
-      steps: Array.isArray(recipe.steps) && recipe.steps.length ? recipe.steps : ['准备好所需食材。', '按家常做法烹饪至食材熟透。'],
-    })
+      ...preferenceStore.recipeMeta(recipe),
+      ...householdStore.wishMeta(recipe.id),
+      selected,
+      servings: recipe.base,
+      ingredientsView: this.ingredientsView((recipe.ingredients || []).map((item) => ({ ingredientId: item[0], name: item[1], category: item[2], quantity: item[3], unit: item[4] })), preferenceStore.recipeMeta(recipe).omittedIds),
+      steps: this.recipeSteps(recipe),
+    }
+  }
+
+  // Garnishes someone at home avoids stay listed but are marked, so nobody adds them out of habit.
+  ingredientsView(ingredients, omittedIds = []) {
+    return ingredients.map((item) => ({ id: `${item.ingredientId}:${item.unit}`, name: item.name, omitted: omittedIds.includes(item.ingredientId), iconPath: ingredientIconPath(item.name), categoryEmoji: categoryEmoji(item.category), amountText: quantityText(item.quantity, item.unit) }))
+  }
+
+  recipeSteps(recipe) {
+    return Array.isArray(recipe.steps) && recipe.steps.length ? recipe.steps : ['准备好所需食材。', '按家常做法烹饪至食材熟透。']
   }
 
   resetData() {
     this.state = defaultState()
     this.persist()
-  }
-
-  requestAdd() { this.addRequested = true }
-  consumeAddRequest() {
-    const requested = this.addRequested
-    this.addRequested = false
-    return requested
-  }
-  requestReceiptScan() { this.receiptScanRequested = true }
-  consumeReceiptScanRequest() {
-    const requested = this.receiptScanRequested
-    this.receiptScanRequested = false
-    return requested
-  }
-  requestQuickSetup() { this.quickSetupRequested = true }
-  consumeQuickSetupRequest() {
-    const requested = this.quickSetupRequested
-    this.quickSetupRequested = false
-    return requested
   }
 }
 

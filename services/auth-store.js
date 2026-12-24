@@ -114,7 +114,7 @@ class AuthStore {
     const user = this.user || {}
     const roleDescription = user.role === 'admin'
       ? '可管理厨房数据、菜谱和订单'
-      : '可管理家中食材、菜谱和采购清单'
+      : '今晚菜单、菜谱和买菜清单'
     return {
       user,
       authState: this.state,

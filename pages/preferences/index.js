@@ -1,5 +1,6 @@
 const { store } = require('../../services/kitchen-store')
 const { preferenceStore } = require('../../services/preference-store')
+const { reviewRecipe } = require('../../utils/diet-rules')
 const { getHeaderPaddingTop } = require('../../utils/layout')
 
 const commonIngredients = ['花生', '虾', '蟹', '牛奶', '鸡蛋', '香菜', '辣椒', '葱', '姜', '蒜']
@@ -10,6 +11,9 @@ Page({
     headerPaddingTop: 96,
     exclusions: [],
     customIngredient: '',
+    familyText: '',
+    effectText: '',
+    garnishText: '',
     preferredMaxTime: 45,
     preferredTimeIndex: 2,
     timeLabels: ['15分钟内', '30分钟内', '45分钟内', '60分钟内', '90分钟内'],
@@ -41,12 +45,28 @@ Page({
       preferredTimeIndex: Math.max(0, timeOptions.indexOf(Number(preference.preferredMaxTime))),
       favoriteCount: (preference.favoriteIds || []).length,
       hiddenRecipes,
+      familyText: (preference.familyExcludedIngredients || []).join('、'),
+    })
+    this.updateEffect()
+  },
+
+  // Shows what the current choices do before they are saved; garnishes only leave a note on the dish.
+  updateEffect() {
+    const words = this.data.exclusions.filter((item) => item.selected).map((item) => item.name).concat(preferenceStore.data.familyExcludedIngredients || [])
+    const reviews = words.length ? store.recipes.map((recipe) => reviewRecipe(recipe, words)) : []
+    const usable = reviews.filter((review) => !review.avoided.length)
+    const omitting = usable.filter((review) => review.omitted.length)
+    const marks = Array.from(new Set(omitting.reduce((result, review) => result.concat(review.omitted), [])))
+    this.setData({
+      effectText: reviews.length ? `会避开 ${reviews.length - usable.length} 道菜，还能配 ${usable.length} 道` : '',
+      garnishText: marks.length ? `其中 ${omitting.length} 道会提示别放${marks.join('、')}。如果是过敏，请再添加“${marks[0]}过敏”，整道菜都会避开。` : '',
     })
   },
 
   toggleExclusion(event) {
     const name = event.currentTarget.dataset.name
     this.setData({ exclusions: this.data.exclusions.map((item) => item.name === name ? { ...item, selected: !item.selected } : item) })
+    this.updateEffect()
   },
 
   inputCustom(event) { this.setData({ customIngredient: event.detail.value }) },
@@ -55,6 +75,10 @@ Page({
     if (!name) return
     if (this.data.exclusions.some((item) => item.name === name)) return this.setData({ customIngredient: '' })
     this.setData({ exclusions: this.data.exclusions.concat({ name, selected: true }), customIngredient: '' })
+    this.updateEffect()
+    if (store.recipes.length && !store.recipes.some((recipe) => { const { avoided, omitted } = reviewRecipe(recipe, [name]); return avoided.length || omitted.length })) {
+      wx.showToast({ title: `现有菜谱里没有用到“${name}”`, icon: 'none' })
+    }
   },
 
   pickTime(event) {

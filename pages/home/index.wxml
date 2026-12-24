@@ -2,69 +2,78 @@
   <view class="home-hero" style="padding-top: {{headerPaddingTop}}px;">
     <image class="home-hero-bg" src="/assets/backgrounds/home-header.jpg" mode="aspectFill" />
     <view class="home-hero-content">
-      <view class="brand-bar">
-        <text class="brand-name">菜篮子</text>
-        <view class="add-control" bindtap="openAdd" hover-class="add-control-hover"><image src="/assets/icons/plus.svg" mode="aspectFit" /></view>
-      </view>
+      <text class="hero-date">{{todayText}}</text>
+      <text class="title">{{decided ? '今晚就吃这些' : '今晚吃这些？'}}</text>
+      <text class="subtitle">{{decided ? '点开菜名看用量和做法' : '不喜欢就换，或者让家人来选'}}</text>
+    </view>
+  </view>
 
-      <view class="intro">
-        <view class="intro-copy">
-          <text class="title">今天，厨房有什么？</text>
-          <text class="subtitle">看家里有什么，决定今晚吃什么。</text>
+  <view class="menu-bar">
+    <view class="servings-controls" aria-label="调整用餐人数">
+      <view class="servings-step" role="button" aria-label="减少一人" data-delta="-1" bindtap="adjustServings">−</view>
+      <view class="servings-value"><image src="/assets/icons/people.svg" mode="aspectFit" /><text>{{servings}} 人吃</text></view>
+      <view class="servings-step plus" role="button" aria-label="增加一人" data-delta="1" bindtap="adjustServings">＋</view>
+    </view>
+    <view wx:if="{{!decided && dishes.length}}" class="menu-link" role="button" bindtap="replan" hover-class="link-hover"><image src="/assets/icons/refresh.svg" mode="aspectFit" /><text>换一桌</text></view>
+    <view wx:if="{{decided}}" class="menu-link" role="button" bindtap="reopen" hover-class="link-hover"><text>重新选</text></view>
+  </view>
+
+  <view wx:if="{{!decided && (shared || wanted.length)}}" class="surface family-card">
+    <view class="family-head"><image src="/assets/icons/heart.svg" mode="aspectFit" /><text>{{voterCount ? voterCount + ' 位家人选了' : wanted.length ? '家人还想吃' : '等家人来选'}}</text></view>
+    <text wx:if="{{!wanted.length}}" class="family-copy">{{voterCount ? '他们想吃的都已经在菜单里了。' : '家人选好后会显示在这里，下拉可以刷新。'}}</text>
+    <view wx:for="{{wanted}}" wx:key="id" class="wanted-row">
+      <view class="wanted-copy"><text class="wanted-name">{{item.name}}</text><text class="wanted-names">{{item.wantedText}}</text></view>
+      <view class="wanted-action" role="button" data-id="{{item.id}}" bindtap="takeWanted" hover-class="link-hover">换上</view>
+    </view>
+    <view wx:if="{{canFollowVotes}}" class="secondary-control follow-votes" bindtap="followVotes">按大家选的来</view>
+  </view>
+
+  <view wx:if="{{dishes.length}}" class="dish-list">
+    <view wx:for="{{dishes}}" wx:key="id" class="dish-card">
+      <view class="dish-main" data-id="{{item.id}}" bindtap="openDetail" hover-class="link-hover">
+        <image class="dish-photo" src="{{item.imageSource || item.coverPath}}" mode="aspectFill" />
+        <view class="dish-copy">
+          <view class="dish-tags"><text class="dish-slot">{{item.slotLabel}}</text><text class="dish-time">{{item.time}} 分钟</text></view>
+          <text class="dish-name">{{item.name}}</text>
+          <text class="dish-main-text">{{item.mainText}}</text>
+          <text wx:if="{{item.avoidText}}" class="dish-avoid">{{item.avoidText}}</text>
+          <text wx:if="{{item.wantedText}}" class="dish-wanted">{{item.wantedText}}</text>
         </view>
       </view>
+      <view wx:if="{{!decided}}" class="dish-swap" role="button" aria-label="换掉{{item.name}}" data-id="{{item.id}}" bindtap="swapDish" hover-class="link-hover"><text>换一道</text></view>
+      <image wx:else class="dish-chevron" src="/assets/icons/chevron-right.svg" mode="aspectFit" />
+    </view>
+    <view wx:if="{{!decided}}" class="add-dish" role="button" bindtap="goRecipes" hover-class="link-hover"><image src="/assets/icons/plus.svg" mode="aspectFit" /><text>自己加一道</text></view>
+    <view wx:elif="{{reminder.visible}}" class="reminder-row">
+      <text>{{reminder.active ? '明天 ' + reminder.time + ' 告诉你吃什么' : '明天吃什么，提前告诉你'}}</text>
+      <view wx:if="{{!reminder.active}}" class="reminder-action" role="button" bindtap="remindMe" hover-class="link-hover">提醒我</view>
     </view>
   </view>
 
-  <view class="metrics surface">
-    <view class="metric"><text class="metric-value">{{metrics.total}}</text><text class="metric-label">家中食材</text></view>
-    <view class="metric warning"><text class="metric-value">{{metrics.expiring}}</text><text class="metric-label">尽快食用</text></view>
-    <view class="metric"><text class="metric-value">{{metrics.ready}}</text><text class="metric-label">可以做</text></view>
+  <view wx:else class="surface menu-empty">
+    <text class="menu-empty-title">{{recipesReady ? '今晚还没有选菜' : loadFailed ? '菜谱没有加载出来' : '正在配今晚的菜'}}</text>
+    <text class="menu-empty-copy">{{recipesReady ? '让我配一桌，或者去菜谱里自己挑。' : loadFailed ? '检查一下网络，然后下拉重试。' : '第一次打开会稍慢一点。'}}</text>
+    <view wx:if="{{recipesReady}}" class="menu-empty-actions"><view class="secondary-control" bindtap="goRecipes">自己挑</view><view class="primary-control" bindtap="replan">配一桌</view></view>
   </view>
 
-  <view wx:if="{{metrics.expired}}" class="home-expiry-alert" bindtap="goPantry" hover-class="row-hover">
-    <view class="home-expiry-icon">!</view>
-    <view class="home-expiry-copy"><text>{{metrics.expired}} 件物品已过期</text><text>前往食材页处理或继续保留</text></view>
-    <text class="home-expiry-action">去处理 ›</text>
-  </view>
+  <view wx:if="{{syncFailed && shared}}" class="sync-note">刚才的改动还没同步，家人看到的可能是旧菜单。下拉重试。</view>
 
-  <view class="section-block">
-    <section-heading title="建议尽快食用" subtitle="保质期与存放建议" icon="bell" action-icon="chevron-right" action-aria-label="管理食材" bind:action="goPantry" />
-    <view class="surface home-list">
-      <view wx:for="{{attention}}" wx:key="id" class="food-row">
-        <view class="food-marker {{item.category}}"><image wx:if="{{item.iconPath}}" class="ingredient-icon" src="{{item.iconPath}}" mode="aspectFit" /><text wx:else class="category-emoji">{{item.categoryEmoji}}</text></view>
-        <view class="row-copy"><text class="row-name">{{item.name}}</text><text class="row-subtitle">{{item.status}}</text></view>
-        <text class="row-value">{{item.storageText}}</text>
-      </view>
-      <view wx:if="{{pantryEmpty}}" class="empty home-empty">
-        <text>还没有记录家中食材</text>
-        <view class="secondary-control home-empty-action" bindtap="quickSetup">快速添加</view>
-      </view>
-      <view wx:elif="{{!attention.length}}" class="empty">暂时没有需要优先食用的食材。</view>
-    </view>
+  <view wx:if="{{dishes.length}}" class="menu-actions">
+    <button wx:if="{{canShare}}" class="secondary-control" open-type="share">{{decided ? '告诉家人' : '发给家人选'}}</button>
+    <view wx:else class="secondary-control waiting" bindtap="shareUnavailable">{{decided ? '告诉家人' : '发给家人选'}}</view>
+    <view wx:if="{{!decided}}" class="primary-control" bindtap="decide">就吃这些</view>
+    <view wx:else class="primary-control" bindtap="goShopping">{{buyCount ? '去买菜（' + buyCount + ' 样）' : '看买菜清单'}}</view>
   </view>
+</view>
 
-  <view wx:if="{{familyFeedVisible}}" class="section-block family-feed-block">
-    <section-heading title="家人今天想吃" subtitle="{{familyName}}" icon="utensils" action-icon="chevron-right" action-aria-label="查看家庭动态" bind:action="goFamily" />
-    <view class="surface family-feed-card">
-      <view wx:if="{{familyWishes.length}}" class="family-wish-list">
-        <view wx:for="{{familyWishes}}" wx:key="recipeId" class="family-wish-row"><view class="family-wish-mark">{{item.mark}}</view><view class="family-wish-copy"><text>{{item.recipeName}}</text><text>{{item.memberText}}</text></view><text class="family-wish-count">{{item.count}}人</text></view>
-      </view>
-      <view wx:else class="family-feed-empty"><text>今晚还没人点菜</text><text>去选一道吧</text></view>
-      <view wx:if="{{familyCooked.length}}" class="family-cooked-list"><view wx:for="{{familyCooked}}" wx:key="id" class="family-cooked-row"><view class="family-cooked-icon">✓</view><text>{{item.text}}</text><text>{{item.timeLabel}}</text></view></view>
-      <view class="family-feed-action" bindtap="goRecipes">一起选菜 <image src="/assets/icons/chevron-right.svg" mode="aspectFit" /></view>
-    </view>
-  </view>
-
-  <view class="section-block recipes-block">
-    <section-heading title="今晚可以做" subtitle="按主要食材匹配" icon="utensils" action-icon="chevron-right" action-aria-label="去选菜" bind:action="goRecipes" />
-    <view class="surface home-list">
-      <view wx:for="{{suggested}}" wx:key="id" class="recipe-row" bindtap="goRecipes" hover-class="row-hover">
-        <view class="recipe-marker {{item.ready ? 'ready' : ''}}"><text>{{item.mark}}</text></view>
-        <view class="row-copy"><text class="row-name">{{item.name}}</text><text class="row-subtitle">{{item.missingText}}</text></view>
-        <text class="recipe-rate {{item.ready ? 'ready' : ''}}">{{item.ready ? '可做' : '缺' + item.missingCount + '样'}}</text>
-      </view>
-      <view wx:if="{{!suggested.length}}" class="empty">暂无合适推荐，可调整推荐偏好。</view>
-    </view>
+<view wx:if="{{detail}}" class="modal-mask" bindtap="closeDetail">
+  <view class="detail-modal" catchtap="noop">
+    <view class="modal-head"><text>{{detail.name}}</text><view class="close-control" role="button" aria-label="关闭" bindtap="closeDetail"><image src="/assets/icons/close.svg" mode="aspectFit" /></view></view>
+    <scroll-view class="detail-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+      <image class="detail-photo" src="{{detail.imageSource || detail.coverPath}}" mode="aspectFill" />
+      <view class="detail-meta"><text>{{detail.slotLabel}}</text><text>{{detail.time}} 分钟</text></view>
+      <recipe-content ingredients-title="今晚 {{detail.servings}} 人的用量" ingredients="{{detail.ingredientsView}}" steps="{{detail.steps}}" notice="{{detail.omitNotice}}" />
+    </scroll-view>
+    <view class="detail-actions"><view class="danger-control" bindtap="removeDish">今晚不做</view><view class="primary-control" bindtap="closeDetail">知道了</view></view>
   </view>
 </view>
